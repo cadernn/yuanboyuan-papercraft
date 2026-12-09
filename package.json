@@ -1,0 +1,9 @@
+{
+  "name": "yuanboyuan-papercraft",
+  "version": "1.0.0",
+  "private": true,
+  "description": "纸艺园博苑 — 厦门园林博览苑立体折纸可互动游览网页",
+  "scripts": {
+    "start": "python3 -m http.server 8080"
+  }
+}

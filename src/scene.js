@@ -1,0 +1,1354 @@
+// 纸艺园博苑 — True-Proportion 6-Island Real Map with Iconic Straight Ceremonial Axis (南门 -> 海上月光环)
+// Straight main avenue & 3 aligned arch bridges + viewing jetty; Fountain Plaza ON the axis with Swan Lake on its left;
+// compact Jiangnan Garden slightly to the right; 19 proportionally scaled landmarks & eco GPU optimization.
+import * as THREE from 'three';
+import * as P2 from 'papercraft/lib/paperkit-2d.js';
+import { clusterLayout, prismFold } from 'papercraft/lib/paperkit-3d.js';
+import { createLife } from 'papercraft/lib/paper-life.js';
+import { createHarness } from './harness.js';
+import {
+  C, MODEL_SCALE as MS, AXIS_START, AXIS_END, AXIS_ROT, axisAt,
+  PARK_MOODS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER, ISLANDS, SWAN_LAKE, SWAN_COVE, JIANGNAN_POND,
+  BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, HERO_START,
+  pointInPoly, inSwanLake, inJiangnanPond, onWalkableIsland, onBridgeCorridor,
+} from './palette.js';
+import {
+  shapeBanyan, paintBanyan, shapePalm, paintPalm, shapeCypress, paintCypress,
+  paintBougainvillea, paintFloralHill, paintCoastalRock, shapeSampan, paintSampan,
+  shapeEgret, paintEgret, shapeCat, paintCat, shapeBench, paintBench, shapeSignpost, paintSignpost,
+  shapeLamp, paintLamp, paintSlateRoof, paintGraniteStone,
+} from './prints.js';
+import { buildWeibaoHero } from './hero.js';
+import {
+  buildSouthGate, buildMainHall, buildFountain, buildJiangnanPavilion, buildWindmill,
+  buildDrumTower, buildHotSpringHouse, buildXinglinPavilion, buildMinnanHouse,
+  buildXinglinAcademy, buildMoonRing, buildMoonJetty, buildSwanLakeSwans, buildSwanCafe,
+  buildStoneArchBridge, buildStampLantern, buildNorthernPavilion, buildLingnanGarden,
+  buildBeachCove, buildEduSquare, buildKidsPark, buildWetlandPavilion, buildMoonNorthPlaza,
+  buildSucculentDome, buildMacauRuins, buildCypressGrove, buildBashuGarden,
+  buildXianGate, buildWuhanTower, buildFossilWoodGarden,
+  buildTaiwanGarden, buildHongKongPlaza,
+} from './landmarks.js';
+import { createInkRing, createPaperSparks, createPaperUI } from './ui.js';
+
+// ---- 1. Harness Setup (Eco GPU defaults + Hero 2.0 units proportional to 1:12.5 park) ----
+const H = createHarness({
+  bounds: { x0: -175, x1: 125, z0: -155, z1: 155 },
+  ground: C.bayLight,
+  stock: '#f6efe0',
+  view: { pitch: 47, dist: 46, target: [23.8, 1.0, 68.5], fov: 26, follow: [0, -3.2] },
+  testView: { dist: 24, target: [24.0, 1.2, 70.0] },
+  heroHeight: 2.0,
+  walk: { step: 0.55, radius: 0.42 },
+  focus: [24.2, 1.4, 71.0],
+  subject: HERO_START,
+  light: {
+    key: '#ffdcb2', keyIntensity: 3.0, keyDir: [-0.8, 0.95, 0.55],
+    fill: '#f2e0ca', fillIntensity: 0.8, fillDir: [0.45, 0.5, 1.0],
+    sky: '#fff2df', ground: '#9e937d', skyIntensity: 0.42,
+    leak: C.shadowLeak, shadowExtent: 42, distance: 120, mapSize: 2048,
+    softness: 0.26, maxPenumbra: 1.05, blockerSamples: 8, filterSamples: 12,
+  },
+  lens: {
+    haze: C.hazeDay, hazeStart: 32, hazeEnd: 96, hazeAmount: 0.22,
+    focusBand: 0.32, ramp: 0.3, maxBlur: 16,
+    taps: 18, dofScale: 0.5, samples: 2,
+    greenDesat: 0.08, aoTint: '#52341c', aoRadius: 1.0,
+    exposure: 0.82, contrast: 1.16, saturation: 0.98,
+  },
+  moods: PARK_MOODS,
+  play: true,
+  autoOpen: false,
+  walkArea: { x0: -110, x1: 58, z0: -98, z1: 95 },
+});
+
+const { walk, flags } = H;
+
+// ---- 2. Printed Ground: Xinglin Bay + 6 Real Islands + Straight Axis + Swan Lake (25.2, 66.6) + Jiangnan Water Town ----
+const [fpX, fpZ] = axisAt(0.185); // 音乐喷泉广场 dead-center ON the straight ceremonial axis north of Swan Lake!
+const PONDS = [
+  { id: 'fountain-pool',  x: fpX,   z: fpZ,   rx: 2.1, rz: 2.1, built: true },
+  { id: 'hotspring-pool', x: -24.5, z: -13.0, rx: 3.2, rz: 2.2, hot: true },
+  { id: 'wetland-marsh-n',x: -96.0, z: -59.5, rx: 4.2, rz: 2.2, marsh: true },
+  { id: 'wetland-marsh-s',x: -94.0, z: -67.5, rx: 4.2, rz: 2.2, marsh: true },
+];
+
+const inPond = (x, z, pad = 0) => PONDS.some(
+  (p) => ((x - p.x) / (p.rx + pad)) ** 2 + ((z - p.z) / (p.rz + pad)) ** 2 < 1,
+);
+
+// Straight ceremonial axis land segments (unbroken straight ceremonial boulevard from 南门 -> 观月栈桥!)
+const AXIS_SEGMENTS = [
+  [axisAt(-0.025), axisAt(0.51)],  // 主展岛: 南门 -> 音乐喷泉广场 -> 空明桥南岸
+  [axisAt(0.575),  axisAt(0.655)], // 温泉岛: 空明桥北岸 -> 清远桥南岸
+  [axisAt(0.70),   axisAt(0.79)],  // 闽台岛: 清远桥北岸 -> 皓洁桥南岸
+  [axisAt(0.84),   axisAt(0.905)], // 教育岛: 皓洁桥北岸 -> 观月栈桥岸头
+];
+
+// Secondary curved garden branches off the straight central axis (connecting ALL 29 landmarks!)
+const PATH_LINES = [
+  ...AXIS_SEGMENTS.map(([a, b]) => P2.pathLine([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b])),
+  // West branch: 南门/中轴 -> 天鹅湖咖啡馆(16.6,81.5) -> 蕴珍桥(9.4,69.4) -> 天鹅湖景桥(8.4,64.4)-(4.7,62.3) -> 天鹅湖岸
+  P2.pathLine([axisAt(0.04), [20.4, 81.0], [16.5, 74.0], [10.0, 69.4]]),
+  P2.pathLine([[16.5, 74.0], [11.5, 67.0], [8.4, 64.4]]),
+  P2.pathLine([[4.7, 62.3], [3.5, 55.0], [6.2, 47.0]]),
+  P2.pathLine([axisAt(0.18), [12.2, 57.5], [11.5, 67.0]]),
+  // East branch: 中轴 -> 主展览馆(31.8,53.6) -> 岭南园 & 东码头 -> 民族风情园 -> 西安园 -> 北方园 -> 中轴
+  P2.pathLine([axisAt(0.14), [28.0, 55.6], [36.0, 41.0], [48.2, 41.0]]),
+  P2.pathLine([axisAt(0.24), [25.5, 44.5], [36.0, 41.0]]),
+  P2.pathLine([[36.0, 41.0], [34.0, 24.0], [28.2, 11.6], [18.2, 14.5], axisAt(0.45)]),
+  // 主展岛 west branch: Axis -> Succulent Dome -> Bashu -> Fossil Wood -> Windmill -> Axis
+  P2.pathLine([axisAt(0.24), [9.8, 46.8], [6.2, 47.0]]),
+  P2.pathLine([[9.8, 46.8], [10.6, 28.5], [-0.5, 25.0], [5.6, 13.8], axisAt(0.48)]),
+  // 温泉岛 west branch: Axis -> Tang Hot Spring Bathhouse
+  P2.pathLine([axisAt(0.61), [-9.0, -12.0], [-14.0, -16.5], axisAt(0.64)]),
+  // 闽台岛 east & west branches
+  P2.pathLine([axisAt(0.73), [2.5, -36.5], [14.5, -32.2], [11.5, -42.5], [8.8, -45.8]]),
+  P2.pathLine([axisAt(0.75), [-5.2, -36.5]]),
+  // 海洋岛 loop
+  P2.pathLine([[19.5, -61.2], [21.0, -74.5], [32.8, -70.5], [31.0, -82.0]]),
+  // 中华教育岛 west spine
+  P2.pathLine([axisAt(0.865), [-13.5, -54.5], [-25.8, -55.5], [-32.5, -57.8], [-49.5, -61.5], [-64.3, -58.2]]),
+  // D岛湿地 trail
+  P2.pathLine([[-76.3, -62.8], [-85.0, -62.5], [-89.5, -62.5]]),
+];
+
+const pathDist = (x, z) => {
+  let d = 1e9;
+  for (const pl of PATH_LINES) d = Math.min(d, pl.dist(x, z));
+  return d;
+};
+
+H.printGround(({ g, ppu, X, Z, rnd, washes, torn, bandOf, line, drifts }) => {
+  // 1. Xinglin Bay watercolor washes
+  washes([C.bayLight, C.bayDeep, C.bayLight, C.bayShoal, C.bayDeep], {
+    scales: [[110, 220, 520, 0.32], [300, 60, 170, 0.22], [820, 12, 40, 0.12]],
+  });
+
+  // 2. Coastal shoals & cream foam dashes around all 6 real islands
+  for (const isl of ISLANDS) {
+    const scalePoly = (k) => isl.poly.map(([px, pz]) => [isl.cx + (px - isl.cx) * k, isl.cz + (pz - isl.cz) * k]);
+    torn(scalePoly(1.045), P2.rgba(C.bayShoal, 0.55), 'rgba(240,232,214,0.32)');
+    g.save();
+    g.strokeStyle = P2.rgba(C.bayFoam, 0.72);
+    g.lineWidth = 0.18 * ppu;
+    g.setLineDash([1.2 * ppu, 0.85 * ppu]);
+    g.beginPath();
+    scalePoly(1.028).forEach(([px, pz], i) => (i ? g.lineTo(X(px), Z(pz)) : g.moveTo(X(px), Z(pz))));
+    g.closePath();
+    g.stroke();
+    g.restore();
+  }
+
+  // 3. Drifting wave ripples across Xinglin Bay
+  for (let k = 0; k < 920; k++) {
+    const rx = H.bounds.x0 + rnd() * (H.bounds.x1 - H.bounds.x0);
+    const rz = H.bounds.z0 + rnd() * (H.bounds.z1 - H.bounds.z0);
+    if (ISLANDS.some((isl) => pointInPoly(rx, rz, isl.poly))) continue;
+    const len = (1.1 + rnd() * 2.0) * ppu;
+    const pale = k % 3 !== 0;
+    g.strokeStyle = pale ? P2.rgba(C.bayFoam, 0.68) : P2.rgba(C.bayDeep, 0.55);
+    g.lineWidth = (pale ? 0.14 : 0.1) * ppu;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(X(rx) - len / 2, Z(rz));
+    g.quadraticCurveTo(X(rx), Z(rz) - 0.15 * ppu, X(rx) + len / 2, Z(rz));
+    g.stroke();
+  }
+
+  // 4. Printed Moon Ring reflection glow on Xinglin Bay
+  {
+    const mx = X(AXIS_END[0]), mz = Z(AXIS_END[1] + 2.0);
+    const gr = g.createRadialGradient(mx, mz, 0.6 * ppu, mx, mz, 6.8 * ppu);
+    gr.addColorStop(0, 'rgba(255, 232, 168, 0.55)');
+    gr.addColorStop(0.55, 'rgba(180, 224, 228, 0.25)');
+    gr.addColorStop(1, 'rgba(86, 150, 188, 0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.ellipse(mx, mz, 6.8 * ppu, 4.6 * ppu, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // 5. Torn-paper real 6 islands
+  for (const isl of ISLANDS) {
+    const rimPoly = isl.poly.map(([px, pz]) => [isl.cx + (px - isl.cx) * 1.012, isl.cz + (pz - isl.cz) * 1.012]);
+    torn(rimPoly, C.granitePath, 'rgba(255,248,232,0.8)');
+    torn(isl.poly, isl.id === 'wetland' ? '#c2cda8' : C.islandBase, 'rgba(255,248,232,0.65)');
+    const inner = isl.poly.map(([px, pz]) => [isl.cx + (px - isl.cx) * 0.86, isl.cz + (pz - isl.cz) * 0.86]);
+    torn(inner, P2.rgba(isl.id === 'wetland' ? '#aebc96' : C.islandWashA, 0.45), 'rgba(0,0,0,0)');
+  }
+
+  const ellipsePoly = (cx, cz, rx, rz, n = 28) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [cx + Math.cos(a) * rx, cz + Math.sin(a) * rz];
+  });
+
+  // 6. SWAN LAKE (天鹅湖) on the LEFT of Fountain Plaza & COMPACT JIANGNAN POND on the RIGHT of Axis!
+  for (const [lake, hasLotus] of [[SWAN_LAKE, false], [JIANGNAN_POND, true]]) {
+    const scaleL = (k) => lake.poly.map(([px, pz]) => [lake.cx + (px - lake.cx) * k, lake.cz + (pz - lake.cz) * k]);
+    torn(scaleL(1.1), C.granitePath, 'rgba(255,248,232,0.75)');
+    torn(lake.poly, C.pondWater, 'rgba(250,244,228,0.45)');
+    torn(scaleL(0.65), P2.rgba(C.pondDeep, 0.55), 'rgba(0,0,0,0)');
+    for (let k = 0; k < 28; k++) {
+      const lx = lake.cx + (rnd() - 0.5) * 9;
+      const lz = lake.cz + (rnd() - 0.5) * 12;
+      if (!pointInPoly(lx, lz, lake.poly)) continue;
+      const len = (0.5 + rnd() * 0.9) * ppu;
+      g.strokeStyle = P2.rgba(C.bayFoam, 0.72);
+      g.lineWidth = 0.1 * ppu;
+      g.beginPath(); g.moveTo(X(lx) - len / 2, Z(lz)); g.lineTo(X(lx) + len / 2, Z(lz)); g.stroke();
+    }
+    if (hasLotus) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * 6.28 + rnd() * 0.3, r = 0.35 + rnd() * 0.45;
+        const lx = lake.cx + Math.cos(a) * 4.2 * r, lz = lake.cz + Math.sin(a) * 3.2 * r;
+        const rr = (0.35 + rnd() * 0.2) * ppu;
+        g.fillStyle = '#568854';
+        g.beginPath(); g.moveTo(X(lx), Z(lz)); g.arc(X(lx), Z(lz), rr, a, a + 5.5); g.closePath(); g.fill();
+        if (k % 2 === 0) {
+          g.fillStyle = C.lotusPink;
+          g.beginPath(); g.arc(X(lx) + rr * 0.25, Z(lz) - rr * 0.2, rr * 0.34, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+  }
+
+  // 7. Ocean Island Golden Sand Cove & Education Island Large Children's Park Sandpit (with wooden rim!)
+  torn(ellipsePoly(36.5, -69.5, 7.6, 4.6), C.sandCove, 'rgba(255,248,230,0.75)');
+  torn(ellipsePoly(-53.5, -60.0, 7.2, 5.2), C.cedarWood, 'rgba(255,248,230,0.7)');
+  torn(ellipsePoly(-53.5, -60.0, 6.6, 4.6), C.sandCove, 'rgba(255,248,230,0.75)');
+
+  // 8. Granite ceremonial plazas: 音乐喷泉广场 ON THE STRAIGHT AXIS, 圣贤广场, 北岸圆月广场
+  torn(ellipsePoly(fpX, fpZ, 6.4, 6.4), C.granitePath, 'rgba(255,248,232,0.75)');
+  torn(ellipsePoly(fpX, fpZ, 4.6, 4.6), P2.rgba('#f4eddc', 0.68), 'rgba(180,165,140,0.45)');
+  torn(ellipsePoly(-18.5, -55.0, 5.8, 4.0), C.granitePath, 'rgba(255,248,232,0.68)');
+  torn(ellipsePoly(-24.0, -98.0, 8.4, 4.2), C.granitePath, 'rgba(255,248,232,0.72)');
+
+  // 9. Straight Ceremonial Axis Promenade (wide & crisp!) + curved garden branches
+  PATH_LINES.forEach((pl, idx) => {
+    const isMainAxis = idx < AXIS_SEGMENTS.length;
+    torn(bandOf(pl.pts, isMainAxis ? 1.85 : 1.15), C.granitePath, 'rgba(255,248,230,0.7)');
+    line(pl.pts, isMainAxis ? 0.85 : 0.45, P2.rgba('#f7f0e0', 0.55));
+  });
+
+  // 10. Printed fountain basin, hot-spring pool & wetland marshes
+  for (const p of PONDS) {
+    const rim = ellipsePoly(p.x, p.z, p.rx * 1.14, p.rz * 1.14, 24);
+    const body = ellipsePoly(p.x, p.z, p.rx, p.rz, 24);
+    const deep = ellipsePoly(p.x, p.z, p.rx * 0.62, p.rz * 0.62, 20);
+    torn(rim, p.built ? C.whiteGranite : '#e5d8be', 'rgba(70,50,32,0.35)');
+    torn(body, p.hot ? C.hotSpring : p.marsh ? C.marshWater : C.pondWater, 'rgba(250,244,228,0.4)');
+    torn(deep, P2.rgba(p.hot ? '#4e9aa0' : C.pondDeep, 0.52), 'rgba(0,0,0,0)');
+  }
+
+  // 11. Botanical grass ticks & petals on land only
+  drifts((px, py) => {
+    const wx = H.bounds.x0 + px / ppu;
+    const wz = H.bounds.z0 + py / ppu;
+    if (!onWalkableIsland(wx, wz) || inSwanLake(wx, wz) || inJiangnanPond(wx, wz) || inPond(wx, wz, 0.5) || pathDist(wx, wz) < 1.8) return;
+    if (rnd() < 0.76) {
+      g.strokeStyle = P2.rgba(rnd() < 0.5 ? '#6e8c58' : '#89a268', 0.72);
+      g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + (rnd() - 0.5) * 2.8, py - 3.2 - rnd() * 3.5); g.stroke();
+    } else {
+      g.fillStyle = rnd() < 0.45 ? C.flameRed : rnd() < 0.75 ? C.bougainvillea : '#f6ecd4';
+      for (let q = 0; q < 4; q++) {
+        const t = (q / 4) * 6.283;
+        g.beginPath(); g.arc(px + Math.cos(t) * 1.6, py + Math.sin(t) * 1.6, 1.2, 0, Math.PI * 2); g.fill();
+      }
+    }
+  }, { n: 15000 });
+}, { ppu: 9 });
+
+// ---- 3. Hero (黄未宝, facing straight north-northwest along the ceremonial axis!) ----
+const heroNode = buildWeibaoHero(H);
+const heroHandle = H.popup(null, null, {
+  node: heroNode, height: 2.0, x: HERO_START[0], z: HERO_START[1], yaw: Math.PI + AXIS_ROT, level: true, sight: false,
+});
+H.setHero(heroHandle, {
+  stride: heroNode.userData.stride,
+  fly: heroNode.userData.setFly,
+  surface: (x, z, s) => {
+    if (s && s.y > 0.12) return 'wood';
+    if (pathDist(x, z) < 2.0) return 'stone';
+    return 'grass';
+  },
+});
+
+// ---- 4. ?test Material Proof Branch ----
+if (flags.TEST) {
+  const rndT = P2.rng(7);
+  H.popup(shapeBanyan(rndT, { w: 6.4, h: 7.8 }), paintBanyan({ leaf: C.banyanLeaf, blossom: C.flameRed }), {
+    x: 20.5, z: 71.0, cross: true, scale: MS,
+  });
+  buildMainHall(H, 24.6, 65.0, 120);
+  H.cue(0.01, () => H.setOpen(true));
+  H.start();
+} else {
+  // ---- 5. WalkField Water, Swan Lake, Jiangnan Pond & Marsh Constraints ----
+  walk.block((x, z) => (
+    (!onWalkableIsland(x, z) || inSwanLake(x, z) || inJiangnanPond(x, z)) && !onBridgeCorridor(x, z)
+  ) || inPond(x, z, 0.2));
+
+  // ---- 6. Build ALL 5 Cross-Island Bridges (3 Core Straight-Axis Bridges!) & Straight Moon Jetty FIRST ----
+  BRIDGES.forEach((b, idx) => buildStoneArchBridge(H, b, 400 + idx * 30));
+  buildMoonJetty(H, MOON_JETTY, 360);
+
+  // ---- 7. Build ALL 29 Distinctive Papercraft Landmarks ----
+  const keepOut = [];
+  const mark = (x, z, r) => keepOut.push([x, z, r]);
+
+  // 主展岛 (15 landmarks — 天鹅湖咖啡馆(16.6,81.5)+湖边天鹅, 天鹅湖(8.2,56.8)+7只黑白天鹅, 蕴珍桥东西向(9.4,69.4), 主展览馆(47.9,72.3)!)
+  buildSouthGate(H, AXIS_START[0], AXIS_START[1], 101);           mark(AXIS_START[0], AXIS_START[1], 4.0);
+  buildSwanCafe(H, 16.6, 81.5, 875);                              mark(16.6, 81.5, 3.8);
+  buildSwanLakeSwans(H, SWAN_LAKE.cx, SWAN_LAKE.cz, 855, 4);      mark(SWAN_LAKE.cx, SWAN_LAKE.cz, 3.4);
+  buildSwanLakeSwans(H, SWAN_COVE.cx, SWAN_COVE.cz, 860, 7);      mark(SWAN_COVE.cx, SWAN_COVE.cz, 4.4);
+  buildMainHall(H, 31.8, 53.6, 120);                              mark(31.8, 53.6, 4.6);
+  buildFountain(H, fpX, fpZ, 140);                                mark(fpX, fpZ, 3.0);
+  buildSucculentDome(H, 4.8, 42.5, 880);                          mark(4.8, 42.5, 4.6);
+  buildWuhanTower(H, 29.5, 44.5, 980);                            mark(29.5, 44.5, 3.4);
+  buildJiangnanPavilion(H, 28.5, 34.0, 160);                      mark(28.5, 34.0, 4.8);
+  buildLingnanGarden(H, 41.2, 41.0, EAST_PIER, 630);              mark(41.2, 41.0, 3.6);
+  buildBashuGarden(H, 6.8, 28.5, 940);                            mark(6.8, 28.5, 4.2);
+  buildFossilWoodGarden(H, -4.5, 25.0, 1000);                     mark(-4.5, 25.0, 3.8);
+  buildDrumTower(H, 36.8, 20.5, 200);                             mark(36.8, 20.5, 3.4);
+  buildNorthernPavilion(H, 21.8, 10.8, 600);                      mark(21.8, 10.8, 3.4);
+  buildXianGate(H, 28.2, 7.5, 960);                               mark(28.2, 7.5, 3.8);
+  buildWindmill(H, 1.5, 12.0, 180);                               mark(1.5, 12.0, 3.4);
+  // 空明桥网红红棕落羽杉林带 & 温泉岛
+  buildCypressGrove(H, 920);                                      mark(12.2, -3.5, 3.6); mark(-1.0, -8.5, 3.4);
+  buildHotSpringHouse(H, -14.5, -12.5, 220);                      mark(-14.5, -12.5, 3.6);
+  // 闽台岛 (3 landmarks: 杏林阁 + 闽南古厝 + 台湾园)
+  buildXinglinPavilion(H, 5.5, -39.5, 240);                       mark(5.5, -39.5, 4.4);
+  buildMinnanHouse(H, 18.0, -34.5, { yaw: -0.32, seed: 280 });    mark(18.0, -34.5, 3.2);
+  buildMinnanHouse(H, 19.2, -41.5, { yaw: -0.22, seed: 292 });    mark(19.2, -41.5, 3.2);
+  buildTaiwanGarden(H, -8.5, -36.5, 1040);                        mark(-8.5, -36.5, 3.4);
+  // 海洋岛 (2 landmarks)
+  buildBeachCove(H, 36.5, -69.5, 660);                            mark(36.5, -69.5, 3.6);
+  // 中华教育岛 & 港澳园 & 月光环 & 北岸圆月广场 (6 landmarks)
+  buildMacauRuins(H, -13.5, -58.5, 900);                          mark(-13.5, -58.5, 3.6);
+  buildEduSquare(H, -18.5, -51.0, 690);                           mark(-18.5, -51.0, 3.6);
+  buildHongKongPlaza(H, -25.8, -51.5, 1060);                      mark(-25.8, -51.5, 3.4);
+  buildXinglinAcademy(H, -35.5, -62.0, 310);                      mark(-35.5, -62.0, 4.2);
+  buildKidsPark(H, -53.5, -60.0, 720);                            mark(-53.5, -60.0, 5.4);
+  buildMoonRing(H, AXIS_END[0], AXIS_END[1], 340);                mark(AXIS_END[0], AXIS_END[1], 4.8);
+  buildMoonNorthPlaza(H, -24.0, -98.0, 780);                      mark(-24.0, -98.0, 4.4);
+  // D岛 · 生态湿地岛
+  buildWetlandPavilion(H, -90.5, -63.0, 750);                     mark(-90.5, -63.0, 3.8);
+
+  // Keep plazas, ponds, bridges & piers clear
+  mark(HERO_START[0], HERO_START[1], 2.8);
+  mark(fpX, fpZ, 5.5);
+  mark(JIANGNAN_POND.cx, JIANGNAN_POND.cz, 4.8);
+  for (const p of PONDS) mark(p.x, p.z, Math.max(p.rx, p.rz) + 0.9);
+  for (const b of BRIDGES) mark(b.x, b.z, b.span * 0.56);
+  mark(MOON_JETTY.x, MOON_JETTY.z, 2.4);
+  mark(EAST_PIER.xStart, EAST_PIER.z, 2.4);
+
+  // ---- 8. Layered Garden Hillocks & Ocean Island Four-Season Flower Sea ----
+  const rnd = P2.rng(2025);
+  const peakPts = (w, h, lean = 0.14) => {
+    const pts = [[w / 2, 0]];
+    for (let i = 1; i < 22; i++) {
+      const t = i / 22, px = w / 2 - t * w;
+      const k = Math.min(1, Math.abs(px / (w / 2) - lean));
+      pts.push([px, h * (1 - Math.pow(k, 1.65)) * (0.95 + 0.05 * Math.sin(t * 10))]);
+    }
+    pts.push([-w / 2, 0]);
+    return P2.roughen(pts, rnd, { amp: 0.05 }).map(([px, py]) => [px, py < 0.05 ? 0 : py]);
+  };
+
+  const hillock = (x, z, { w = 6.2, h = 4.4, n = 4, col = C.banyanLeaf, flower = null, yaw = 0 } = {}) => {
+    const layers = Array.from({ length: n }, (_, k) => ({
+      pts: peakPts(w * MS * (1 - k * 0.09), h * MS * (1 - k * 0.17), 0.12 + (k % 2 ? 0.08 : -0.06)),
+      paint: paintFloralHill({ base: P2.shade(col, -0.18 + k * 0.12), flower: k >= 1 ? flower : null }),
+      d: (k - (n - 1) / 2) * 0.48,
+      dx: (k - 1) * 0.25,
+      yaw: (k % 2 ? 1 : -1) * 0.05,
+    }));
+    H.stack(x, z, layers, { yaw, solid: w * MS * 0.34, res: 0.62 });
+    mark(x, z, w * MS * 0.55);
+  };
+
+  hillock(3.5, 44.0, { w: 8.0, h: 5.0, col: C.banyanLeaf, flower: C.bougainvillea, yaw: 0.15 });
+  hillock(45.5, 29.0, { w: 7.5, h: 4.8, col: C.banyanLight, flower: C.flameRed, yaw: -0.18 });
+  hillock(31.5, 6.0, { w: 7.0, h: 4.4, col: C.banyanLeaf, flower: C.marigold, yaw: -0.12 });
+  hillock(-29.0, 2.0, { w: 7.8, h: 4.8, col: C.banyanLeaf, yaw: 0.12 });
+  hillock(11.5, -45.5, { w: 6.4, h: 4.6, col: C.banyanLeaf, flower: C.flameRed, yaw: -0.12 });
+  hillock(-42.0, -70.0, { w: 7.4, h: 4.8, col: C.cypressLeaf, yaw: 0.16 });
+  hillock(-101.0, -64.0, { w: 6.8, h: 4.2, col: C.cypressLeaf, yaw: 0.14 });
+
+  // Ocean Island Four-Season Flower Sea
+  {
+    const fx = 22.5, fz = -81.5;
+    const bands = [
+      { col: C.lavender,      fl: '#f2e6d0', w: 11.5, h: 6.2 },
+      { col: C.bougainvillea, fl: '#f8df9c', w: 10.6, h: 5.2 },
+      { col: C.flameRed,      fl: '#fce9b8', w: 9.6,  h: 4.2 },
+      { col: C.marigold,      fl: '#fff4d6', w: 8.6,  h: 3.3 },
+      { col: C.banyanLight,   fl: C.flameRed, w: 7.4, h: 2.5 },
+    ];
+    H.stack(fx, fz, bands.map((b, k) => ({
+      pts: peakPts(b.w * MS, b.h * MS, 0.08 * (k % 2 ? 1 : -1)),
+      paint: paintFloralHill({ base: b.col, flower: b.fl }),
+      d: (k - 2) * 0.65,
+      dx: (k - 2) * 0.25,
+    })), { yaw: -0.18, solid: 2.4, res: 0.68 });
+    mark(fx, fz, 4.8);
+
+    const gazebo = prismFold(P2.shape.ngon(6, 1.5), {
+      h: 2.5, roof: 'pyramid', roofH: 1.45, center: true,
+      paper: H.paper, seed: 375, print: H.cardOpts(29.5, -82.5, 1, null, 0.65),
+      paints: {
+        wall: paintGraniteStone({ accent: C.bayLight, trimGold: true, courses: 3 }),
+        roof: paintSlateRoof({ base: '#4a7a88', trim: C.whiteGranite, rows: 4 }),
+      },
+    });
+    H.popup(null, null, { node: gazebo, height: 4.1, x: 29.5, z: -82.5, scale: MS, solid: 1.75, level: true });
+    mark(29.5, -82.5, 2.4);
+  }
+
+  // ---- 9. Diegetic Stamp Lantern Posts for All 19 Landmarks ----
+  const lanternMap = new Map();
+  LANDMARKS.forEach((lm, idx) => {
+    const lantern = buildStampLantern(H, lm, 500 + idx * 7);
+    lanternMap.set(lm.id, lantern);
+    mark(lm.postX, lm.postZ, 1.1);
+    H.spots[lm.id] = [lm.visitX, lm.visitZ];
+  });
+
+  // ---- 10. Pre-Printed Botanical & Prop Stamp Pool (Scaled x MS, Eco Shadow Culling) ----
+  const makeStamp = (pts, paint, { cross = false, res = 0.72 } = {}) => ({
+    pts,
+    materials: H.printed(pts, paint, { res, cross }),
+    cross,
+  });
+
+  const STAMPS = {
+    banyan: [
+      makeStamp(shapeBanyan(rnd, { w: 6.4, h: 7.8, lobes: 7 }), paintBanyan({ leaf: C.banyanLeaf }), { cross: true }),
+      makeStamp(shapeBanyan(rnd, { w: 5.8, h: 7.2, lobes: 8 }), paintBanyan({ leaf: '#457654' }), { cross: true }),
+      makeStamp(shapeBanyan(rnd, { w: 6.8, h: 8.1, lobes: 6 }), paintBanyan({ leaf: '#558458' }), { cross: true }),
+    ],
+    flame: [
+      makeStamp(shapeBanyan(rnd, { w: 6.2, h: 7.5, lobes: 7 }), paintBanyan({ leaf: C.banyanLeaf, blossom: C.flameRed }), { cross: true }),
+      makeStamp(shapeBanyan(rnd, { w: 5.7, h: 7.0, lobes: 8 }), paintBanyan({ leaf: '#528056', blossom: '#e0533c' }), { cross: true }),
+      makeStamp(shapeBanyan(rnd, { w: 6.5, h: 7.8, lobes: 6 }), paintBanyan({ leaf: '#487450', blossom: C.flameRed }), { cross: true }),
+    ],
+    palm: [
+      makeStamp(shapePalm(rnd, { w: 5.2, h: 8.2 }), paintPalm(), { cross: true }),
+      makeStamp(shapePalm(rnd, { w: 4.8, h: 7.6 }), paintPalm(), { cross: true }),
+      makeStamp(shapePalm(rnd, { w: 5.5, h: 8.6 }), paintPalm(), { cross: true }),
+    ],
+    cypress: [
+      makeStamp(shapeCypress(rnd, { w: 4.1, h: 8.2 }), paintCypress({ leaf: C.cypressLeaf, accent: '#c47c3c' }), { cross: true }),
+      makeStamp(shapeCypress(rnd, { w: 3.8, h: 7.6 }), paintCypress({ leaf: '#507254', accent: '#d28a42' }), { cross: true }),
+    ],
+    shrub: [
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 4.6, h: 2.3, lobes: 7, depth: 0.16 }), rnd), paintBougainvillea({ leaf: C.bushJade, flower: C.bougainvillea }), { res: 0.65 }),
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 4.2, h: 2.1, lobes: 8, depth: 0.18 }), rnd), paintBougainvillea({ leaf: C.bushOlive, flower: C.flameRed }), { res: 0.65 }),
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 4.8, h: 2.2, lobes: 6, depth: 0.15 }), rnd), paintBougainvillea({ leaf: C.banyanLeaf, flower: C.marigold }), { res: 0.65 }),
+    ],
+    flowers: [
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 4.4, h: 1.65, lobes: 9, depth: 0.24 }), rnd), paintBougainvillea({ leaf: '#6a8e58', flower: C.bougainvillea }), { res: 0.62 }),
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 4.0, h: 1.55, lobes: 10, depth: 0.22 }), rnd), paintBougainvillea({ leaf: '#74945c', flower: C.marigold }), { res: 0.62 }),
+    ],
+    tuft: [
+      makeStamp(P2.shape.mound(rnd, { w: 3.0, h: 1.85, lobes: 7, depth: 0.36 }), paintBougainvillea({ leaf: '#6e9058', flower: '#f3e7c8' }), { res: 0.6 }),
+      makeStamp(P2.shape.mound(rnd, { w: 2.8, h: 2.25, lobes: 8, depth: 0.42 }), paintBougainvillea({ leaf: '#5a805a', flower: '#e8dec4' }), { res: 0.6 }),
+    ],
+    rock: [
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 3.4, h: 1.9, lobes: 4, depth: 0.1 }), rnd), paintCoastalRock({ color: '#b9af9c' }), { res: 0.64 }),
+      makeStamp(P2.roughen(P2.shape.mound(rnd, { w: 3.8, h: 2.2, lobes: 5, depth: 0.12 }), rnd), paintCoastalRock({ color: '#a89f8c' }), { res: 0.64 }),
+    ],
+    egret: [makeStamp(shapeEgret(), paintEgret(), { res: 0.7 })],
+    cat: [
+      makeStamp(shapeCat(), paintCat({ coat: '#dc9348', patch: '#f6eedb' }), { res: 0.72 }),
+      makeStamp(shapeCat(), paintCat({ coat: '#8a8278', patch: '#f4ece0' }), { res: 0.72 }),
+      makeStamp(shapeCat(), paintCat({ coat: '#c87242', patch: '#3d342c' }), { res: 0.72 }),
+    ],
+    bench: [makeStamp(shapeBench(), paintBench(), { res: 0.68 })],
+    sign:  [makeStamp(shapeSignpost(), paintSignpost(), { res: 0.68 })],
+    lamp:  [makeStamp(shapeLamp(), paintLamp(), { res: 0.72, cross: false })],
+  };
+
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const placeStamp = (kind, x, z, { scale = 1, yaw = null, solid = 0, sway = 0.5 } = {}) => {
+    const st = pick(STAMPS[kind]);
+    const h = H.popup(st.pts, null, {
+      materials: st.materials, x, z, yaw, cross: st.cross, scale: scale * MS, solid, sway,
+    });
+    if (kind === 'lamp') H.glowing(h.group);
+    if (['tuft', 'flowers', 'egret', 'cat', 'bench', 'sign', 'lamp'].includes(kind)) {
+      h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    }
+    return h;
+  };
+
+  const canPlace = (x, z, m = 0.3) =>
+    !!onWalkableIsland(x, z) &&
+    !inSwanLake(x, z) &&
+    !inJiangnanPond(x, z) &&
+    !inPond(x, z, 0.7 + m) &&
+    !onBridgeCorridor(x, z) &&
+    pathDist(x, z) > 2.2 + m &&
+    keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r + m);
+
+  function placeGroup(x, z, kinds, size = 1) {
+    clusterLayout(x, z, { n: kinds.length, size: size * 4.2, seed: Math.round(x * 17 + z * 11) & 1023 }).forEach((c, i) => {
+      const k = kinds[i];
+      if (!canPlace(c.x, c.z, k === 'rock' ? 0.2 : 0.1)) return;
+      const isTree = ['banyan', 'flame', 'palm', 'cypress'].includes(k);
+      placeStamp(k, c.x, c.z, {
+        scale: c.scale * size * (isTree ? 0.94 : 1.0),
+        yaw: isTree ? null : c.yaw,
+        solid: isTree ? 0.48 : k === 'rock' ? 0.38 : 0,
+        sway: k === 'rock' || k === 'egret' ? 0 : isTree ? 0.45 : 0.7,
+      });
+    });
+  }
+
+  const CURATED_GROUPS = [
+    // 主展岛 South Gate, Fountain Plaza & Swan Lake banks
+    [20.0, 86.0, ['banyan', 'palm', 'shrub', 'flowers', 'rock', 'tuft'], 1.15],
+    [36.5, 85.0, ['flame', 'palm', 'shrub', 'flowers', 'rock', 'tuft'], 1.15],
+    [34.0, 74.5, ['palm', 'flame', 'shrub', 'flowers', 'rock'], 1.05],
+    [34.5, 65.0, ['palm', 'banyan', 'shrub', 'flowers', 'rock'], 1.04],
+    [13.0, 75.5, ['cypress', 'tuft', 'shrub', 'egret', 'rock'], 0.98],
+    [12.0, 56.5, ['banyan', 'tuft', 'shrub', 'flowers', 'egret'], 0.98],
+    [35.5, 53.0, ['palm', 'banyan', 'shrub', 'flowers', 'rock'], 1.02],
+    // 主展岛 central gardens (west of axis + around compact Jiangnan right of axis)
+    [6.0, 38.0, ['banyan', 'flame', 'shrub', 'flowers', 'rock'], 1.0],
+    [7.5, 25.0, ['cypress', 'banyan', 'shrub', 'flowers', 'rock'], 1.0],
+    [28.5, 26.0, ['flame', 'shrub', 'flowers', 'rock', 'tuft'], 0.96],
+    [45.5, 48.0, ['palm', 'flame', 'shrub', 'flowers', 'rock'], 1.0],
+    [44.5, 32.0, ['banyan', 'palm', 'shrub', 'flowers', 'egret'], 1.0],
+    [29.0, 14.0, ['flame', 'palm', 'shrub', 'flowers', 'rock'], 0.98],
+    [2.0, 4.0, ['palm', 'flowers', 'shrub', 'rock'], 0.96],
+    [26.0, 0.5, ['banyan', 'flame', 'palm', 'shrub', 'egret'], 0.98],
+    // 温泉岛
+    [-26.0, 6.0, ['banyan', 'cypress', 'shrub', 'rock', 'tuft'], 1.02],
+    [-36.5, -10.5, ['banyan', 'flame', 'shrub', 'flowers', 'rock'], 1.0],
+    [-19.0, -21.0, ['cypress', 'palm', 'shrub', 'rock', 'egret'], 0.98],
+    [-5.5, -4.5, ['flame', 'shrub', 'flowers', 'rock'], 0.96],
+    // 闽台岛
+    [10.5, -26.5, ['flame', 'shrub', 'flowers', 'rock', 'tuft'], 0.98],
+    [24.5, -30.5, ['flame', 'palm', 'shrub', 'flowers', 'rock'], 0.98],
+    [2.5, -45.5, ['flame', 'banyan', 'cypress', 'shrub', 'rock'], 1.0],
+    // 海洋岛
+    [9.5, -80.5, ['palm', 'flowers', 'shrub', 'flowers', 'tuft'], 1.0],
+    [30.5, -87.5, ['palm', 'flame', 'flowers', 'shrub', 'rock'], 1.0],
+    [23.5, -62.5, ['palm', 'rock', 'flowers', 'egret', 'tuft'], 0.96],
+    [40.0, -76.0, ['palm', 'banyan', 'flowers', 'shrub', 'rock'], 0.98],
+    // 中华教育岛
+    [-28.0, -47.0, ['cypress', 'banyan', 'shrub', 'rock', 'tuft'], 1.0],
+    [-45.0, -52.0, ['banyan', 'cypress', 'shrub', 'flowers', 'rock'], 1.0],
+    [-58.0, -68.0, ['cypress', 'flame', 'shrub', 'rock', 'tuft'], 1.0],
+    [-28.0, -70.0, ['cypress', 'palm', 'shrub', 'egret', 'tuft'], 0.98],
+    // D岛 · 生态湿地岛
+    [-81.0, -58.5, ['cypress', 'tuft', 'tuft', 'egret', 'rock'], 1.0],
+    [-90.0, -58.0, ['cypress', 'banyan', 'tuft', 'shrub', 'egret'], 1.0],
+    [-102.0, -62.0, ['cypress', 'cypress', 'tuft', 'rock', 'egret'], 0.98],
+    [-82.0, -68.0, ['cypress', 'tuft', 'flowers', 'rock', 'egret'], 0.96],
+  ];
+  for (const [gx, gz, kinds, sz] of CURATED_GROUPS) placeGroup(gx, gz, kinds, sz);
+
+  // ---- Streetlamps, Wooden Benches & Signposts Lining the Straight Axis & Island Promenades ----
+  const placedProps = [];
+  const nearProp = (x, z, r) => placedProps.some(([px, pz]) => Math.hypot(x - px, z - pz) < r);
+  const canPlaceRoadside = (x, z, r = 1.6) =>
+    !!onWalkableIsland(x, z) &&
+    !inSwanLake(x, z) && !inJiangnanPond(x, z) && !inPond(x, z, 0.6) && !onBridgeCorridor(x, z) &&
+    pathDist(x, z) > 1.75 &&
+    keepOut.every(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) > kr) &&
+    !nearProp(x, z, r);
+
+  // Rhythmic streetlamps + benches along both sides of the straight ceremonial axis!
+  const axisNx = -Math.cos(AXIS_ROT), axisNz = Math.sin(AXIS_ROT);
+  for (let t = 0.03; t <= 0.89; t += 0.055) {
+    const [ax, az] = axisAt(t);
+    for (const side of [-1, 1]) {
+      const lx = ax + side * axisNx * 2.75;
+      const lz = az + side * axisNz * 2.75;
+      if (canPlaceRoadside(lx, lz, 2.6)) {
+        placeStamp('lamp', lx, lz, { scale: 1.0, solid: 0.25, sway: 0 });
+        placedProps.push([lx, lz]);
+      }
+      // Occasional bench paired slightly back from alternating lamps
+      if (side === 1 && Math.round(t * 20) % 2 === 0) {
+        const bx = ax + side * axisNx * 3.85;
+        const bz = az + side * axisNz * 3.85;
+        if (canPlaceRoadside(bx, bz, 2.2)) {
+          placeStamp('bench', bx, bz, { scale: 0.96, solid: 0.35, sway: 0 });
+          placedProps.push([bx, bz]);
+        }
+      }
+    }
+  }
+
+  // Streetlamps, benches & wooden signposts along secondary island paths across all 6 islands!
+  PATH_LINES.slice(AXIS_SEGMENTS.length).forEach((pl, pIdx) => {
+    const pts = pl.pts;
+    for (let i = 3; i < pts.length - 2; i += 9) {
+      const [px, pz] = pts[i];
+      const [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = qx - px, dz = qz - pz, ln = Math.hypot(dx, dz) || 1;
+      const side = (i + pIdx) % 2 === 0 ? 1 : -1;
+      const nx = (-dz / ln) * side, nz = (dx / ln) * side;
+      const rx = px + nx * 2.55, rz = pz + nz * 2.55;
+      if (!canPlaceRoadside(rx, rz, 3.2)) continue;
+      const kind = (i + pIdx) % 3 === 0 ? 'lamp' : (i + pIdx) % 3 === 1 ? 'bench' : 'sign';
+      placeStamp(kind, rx, rz, { scale: kind === 'lamp' ? 0.98 : 0.94, solid: 0.3, sway: 0 });
+      placedProps.push([rx, rz]);
+    }
+  });
+
+  // ---- Per-Island Guaranteed Dense Botanical & Prop Fill (Every Island Richly Dressed!) ----
+  // Samples directly inside each island's bounding box so zero samples are wasted in the open bay!
+  const ISLAND_QUOTAS = {
+    main:      230,
+    hotspring:  75,
+    mintai:     68,
+    ocean:      82,
+    education: 105,
+    wetland:    60,
+  };
+  const treePlaced = [];
+  for (const isl of ISLANDS) {
+    if (isl.decorative) continue;
+    const quota = ISLAND_QUOTAS[isl.id] || 60;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [px, pz] of isl.poly) {
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+    }
+    let added = 0;
+    for (let tries = 0; tries < quota * 7 && added < quota; tries++) {
+      const rx = x0 + rnd() * (x1 - x0);
+      const rz = z0 + rnd() * (z1 - z0);
+      if (!pointInPoly(rx, rz, isl.poly)) continue;
+      if (!canPlace(rx, rz, 0.12)) continue;
+      if (nearProp(rx, rz, 1.35)) continue;
+
+      let pool;
+      if (isl.id === 'wetland') {
+        pool = ['cypress', 'tuft', 'tuft', 'shrub', 'rock', 'flowers', 'tuft'];
+      } else if (isl.id === 'ocean') {
+        pool = ['palm', 'flowers', 'flowers', 'shrub', 'shrub', 'tuft', 'rock', 'flame'];
+      } else if (isl.id === 'mintai') {
+        pool = ['flame', 'banyan', 'shrub', 'flowers', 'tuft', 'rock', 'palm'];
+      } else if (isl.id === 'education') {
+        pool = ['cypress', 'banyan', 'shrub', 'flowers', 'tuft', 'rock', 'bench', 'lamp'];
+      } else {
+        pool = ['banyan', 'flame', 'palm', 'cypress', 'shrub', 'shrub', 'flowers', 'flowers', 'tuft', 'tuft', 'rock', 'rock', 'bench', 'sign'];
+      }
+      const k = pool[Math.floor(rnd() * pool.length)];
+      const isTree = ['banyan', 'flame', 'palm', 'cypress'].includes(k);
+      // Avoid crowding tall trees directly on top of each other while allowing rich shrub/flower/tuft understories!
+      if (isTree && treePlaced.some(([tx, tz]) => Math.hypot(rx - tx, rz - tz) < 3.4)) continue;
+      if (isTree) treePlaced.push([rx, rz]);
+      placedProps.push([rx, rz]);
+      placeStamp(k, rx, rz, {
+        scale: (isTree ? 0.85 : 0.82) + rnd() * 0.36,
+        solid: isTree ? 0.44 : k === 'rock' ? 0.34 : (k === 'bench' || k === 'sign' || k === 'lamp') ? 0.28 : 0,
+        sway: ['rock', 'bench', 'sign', 'lamp'].includes(k) ? 0 : isTree ? 0.4 : 0.72,
+      });
+      added++;
+    }
+  }
+
+  // Dress scenic North Moon-Viewing Shore
+  for (const isl of ISLANDS) {
+    if (!isl.decorative) continue;
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + rnd() * 0.4;
+      const r = 0.28 + rnd() * 0.62;
+      const px = isl.cx + Math.cos(a) * 22 * r;
+      const pz = isl.cz + Math.sin(a) * 7.2 * r;
+      if (!pointInPoly(px, pz, isl.poly) || Math.hypot(px + 24.0, pz + 98.0) < 6.0) continue;
+      const kind = i % 4 === 0 ? 'flame' : i % 4 === 1 ? 'banyan' : i % 4 === 2 ? 'palm' : 'shrub';
+      placeStamp(kind, px, pz, { scale: 0.9 + rnd() * 0.3 });
+    }
+  }
+
+  // ---- 11. Extra Swans, 14 Moored & Gliding Paper Boats, & Animated Swimming Fish Schools! ----
+  // Extra black & white paper swans in Jiangnan Pond & calm coves of Xinglin Bay
+  buildSwanLakeSwans(H, JIANGNAN_POND.cx, JIANGNAN_POND.cz, 868, 3);
+  buildSwanLakeSwans(H, -4.5, 4.0, 876, 3);
+  buildSwanLakeSwans(H, 16.0, -64.0, 884, 3);
+
+  const boatPts = shapeSampan();
+  const boatCoords = [
+    [-16.0, 34.0, C.minnanBrick, C.glazeTile, 0.3, 0.5],
+    [42.0, -14.0, '#3b6d7c', C.marigold, -0.45, 0.6],
+    [-2.0, -68.0, C.minnanBrick, C.goldPlaque, 0.22, 0.45],
+    [40.0, -48.0, '#4a7a64', C.flameRed, -0.25, 0.55],
+    [-50.0, -82.0, C.glazeTile, C.minnanBrick, 0.5, 0.5],
+    [-80.0, -42.0, '#4a7a64', C.goldPlaque, 0.35, 0.45],
+    [-28.0, 62.0, '#3b6d7c', C.glazeTile, 0.15, 0.6],
+    [56.0, 18.0, C.minnanBrick, C.goldPlaque, -0.35, 0.5],
+    [60.0, 56.0, '#4a7a64', C.marigold, 0.4, 0.55],
+    [-34.0, -34.0, C.glazeTile, '#3b6d7c', -0.2, 0.5],
+    [16.0, -12.0, C.minnanBrick, C.flameRed, 0.25, 0.45],
+    [-58.0, -42.0, '#3b6d7c', C.goldPlaque, 0.6, 0.5],
+    [2.0, -86.0, C.glazeTile, C.minnanBrick, -0.4, 0.55],
+    [46.0, -82.0, '#4a7a64', C.flameRed, 0.3, 0.5],
+  ];
+  const boats = boatCoords.map(([bx, bz, hull, stripe, yaw, drift], idx) => {
+    const h = H.popup(boatPts, paintSampan({ hull, stripe }), {
+      x: bx, z: bz, yaw, scale: 1.05 * MS, res: 0.68, sway: 0,
+    });
+    return { h, bx, bz, yaw, drift, phase: idx * 1.37 };
+  });
+  H.onStep((t) => {
+    for (const b of boats) {
+      b.h.group.rotation.z = Math.sin(t * 1.25 + b.phase) * 0.055;
+      b.h.group.position.x = b.bx + Math.sin(t * 0.22 + b.phase) * b.drift * 2.2;
+      b.h.group.position.z = b.bz + Math.cos(t * 0.18 + b.phase) * b.drift * 1.6;
+      b.h.group.position.y = 0.04 + Math.sin(t * 1.6 + b.phase) * 0.04;
+    }
+  });
+
+  // Animated Cut-Paper Fish & Koi Schools (1 InstancedMesh = 1 draw call, 0 shadow cost!)
+  const fishShape = new THREE.Shape([
+    new THREE.Vector2(0.45, 0), new THREE.Vector2(0.18, 0.16), new THREE.Vector2(-0.18, 0.12),
+    new THREE.Vector2(-0.46, 0.22), new THREE.Vector2(-0.34, 0), new THREE.Vector2(-0.46, -0.22),
+    new THREE.Vector2(-0.18, -0.12), new THREE.Vector2(0.18, -0.16),
+  ]);
+  const fishGeo = new THREE.ShapeGeometry(fishShape);
+  fishGeo.rotateX(-Math.PI / 2);
+  const fishMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const FISH_SCHOOLS = [
+    // Golden & red koi in 天鹅湖(8.2, 56.8), 天鹅湖咖啡馆湖畔 & 江南荷塘
+    { cx: SWAN_COVE.cx, cz: SWAN_COVE.cz, r: 3.0, n: 12, colors: ['#e87834', '#f2b84b', '#d94838', '#f6eed8'] },
+    { cx: SWAN_LAKE.cx, cz: SWAN_LAKE.cz, r: 1.9, n: 8,  colors: ['#e87834', '#f2b84b', '#d94838'] },
+    { cx: JIANGNAN_POND.cx, cz: JIANGNAN_POND.cz, r: 2.2, n: 10, colors: ['#e87834', '#d94838', '#f4d068'] },
+    // Coastal paper fish schools across Xinglin Bay!
+    { cx: -10.0, cz: -75.0, r: 6.5, n: 12, colors: ['#9ed4de', '#f2d078', '#e68c5c', '#d8ecee'] },
+    { cx: 14.0,  cz: -4.0,  r: 5.5, n: 10, colors: ['#9ed4de', '#e68c5c', '#f2d078'] },
+    { cx: 52.0,  cz: 42.0,  r: 6.0, n: 10, colors: ['#9ed4de', '#d8ecee', '#e89c54'] },
+    { cx: -20.0, cz: 48.0,  r: 5.5, n: 10, colors: ['#9ed4de', '#f2d078', '#d8ecee'] },
+    { cx: 26.0,  cz: -56.0, r: 6.5, n: 10, colors: ['#9ed4de', '#e68c5c', '#f2d078'] },
+  ];
+  const fishData = [];
+  for (const sc of FISH_SCHOOLS) {
+    for (let i = 0; i < sc.n; i++) {
+      fishData.push({
+        cx: sc.cx, cz: sc.cz,
+        rx: sc.r * (0.45 + rnd() * 0.55),
+        rz: sc.r * (0.45 + rnd() * 0.55),
+        spd: (0.28 + rnd() * 0.34) * (rnd() < 0.5 ? 1 : -1),
+        ph: rnd() * Math.PI * 2,
+        sz: (0.65 + rnd() * 0.55) * MS,
+        col: sc.colors[i % sc.colors.length],
+      });
+    }
+  }
+  const fishMesh = new THREE.InstancedMesh(fishGeo, fishMat, fishData.length);
+  fishMesh.frustumCulled = false;
+  fishMesh.castShadow = false;
+  fishMesh.receiveShadow = false;
+  const _fc = new THREE.Color(), _fo = new THREE.Object3D();
+  fishData.forEach((f, i) => { fishMesh.setColorAt(i, _fc.set(f.col)); });
+  if (fishMesh.instanceColor) fishMesh.instanceColor.needsUpdate = true;
+  H.scene.add(fishMesh);
+  H.onStep((t) => {
+    for (let i = 0; i < fishData.length; i++) {
+      const f = fishData[i];
+      const a = f.ph + t * f.spd;
+      const x = f.cx + Math.cos(a) * f.rx;
+      const z = f.cz + Math.sin(a) * f.rz;
+      const dx = -Math.sin(a) * f.rx * f.spd;
+      const dz = Math.cos(a) * f.rz * f.spd;
+      _fo.position.set(x, 0.06, z);
+      _fo.rotation.set(0, Math.atan2(-dz, dx) + Math.sin(t * 7.5 + f.ph) * 0.14, 0);
+      _fo.scale.setScalar(f.sz);
+      _fo.updateMatrix();
+      fishMesh.setMatrixAt(i, _fo.matrix);
+    }
+    fishMesh.instanceMatrix.needsUpdate = true;
+  });
+
+  // ---- 12. Living World: Seagulls, Animated Cats & Egrets, 4 Seasons & 4 Weathers! ----
+  const life = createLife({
+    scene: H.scene, camera: H.camera, heroHeight: 2.0, seed: 33, wind: [0.88, 0.45],
+    box: { w: 56, d: 52, h: 8.5 },
+  });
+
+  // 1) Soaring Paper Seagulls over Xinglin Bay (3 staggered flocks so sea gulls are always gliding across the bay!)
+  life.flock({ size: 7, every: 11, cross: 15, height: 4.2, span: 120, wing: 0.46, colors: ['#fbf8f0', '#e8e2d4'], cut: 'birdWing', day: 1, night: 0.18 });
+  life.flock({ size: 6, every: 14, cross: 16, height: 5.2, span: 135, wing: 0.42, colors: ['#f6f2e8', '#dfe4e6'], cut: 'birdWing', day: 1, night: 0.15 });
+  life.flock({ size: 5, every: 18, cross: 14, height: 3.5, span: 110, wing: 0.38, colors: ['#fdfaf2', '#ebe4d6'], cut: 'birdWing', day: 1, night: 0.1 });
+
+  // 2) Animated Park Cats (following/napping 'pet') & Shoreline White Egrets ('peck' / 'shy')!
+  const CAT_SPOTS = [
+    [26.5, 74.0], [21.5, 58.0], [21.0, 35.5], [35.5, 42.0],
+    [-11.5, -11.0], [2.5, -37.0], [-20.0, -56.0], [22.0, -72.0],
+  ];
+  for (const [cx, cz] of CAT_SPOTS) {
+    const ch = placeStamp('cat', cx, cz, { scale: 0.92, sway: 0 });
+    life.critter(ch.group, { behaviour: 'pet', hero: H.hero?.group?.position, walk, roam: 4.5 });
+  }
+  const EGRET_SPOTS = [
+    [19.2, 69.5], [11.0, 62.0], [45.0, 39.5], [12.0, -2.5],
+    [-3.0, -14.0], [16.0, -30.5], [31.5, -66.5], [-16.0, -64.0],
+    [-82.0, -61.0], [-87.5, -65.0], [-93.0, -60.5], [-79.0, -64.5],
+  ];
+  EGRET_SPOTS.forEach(([ex, ez], idx) => {
+    const eh = placeStamp('egret', ex, ez, { scale: 1.0, sway: 0 });
+    life.critter(eh.group, { behaviour: idx % 2 === 0 ? 'peck' : 'shy', hero: H.hero?.group?.position, walk, roam: 4.0 });
+  });
+
+  // 3) Butterflies, Hot-Spring Steam Puffs & Bay Fireflies
+  life.flyers({
+    count: 18, cut: 'wing', colors: [C.marigold, '#f4b49c', '#f8f0dc', '#b49ed4'],
+    anchors: [[22.5, -81.5], [24.5, 34.0], [14.8, 66.5], [-90.5, -63.0]],
+    roam: 3.2, size: 0.22, day: 1, night: 0,
+  });
+  life.puffs({
+    at: [[-24.5, 0.4, -13.0], [-23.0, 0.4, -12.2]],
+    perEmitter: 4, rise: 0.52, size: [0.28, 0.58], colors: ['#f8f3e8', '#ece4d4'], life: 3.8, day: 1, night: 0.75,
+  });
+  life.flyers({
+    count: 24, cut: 'disc', colors: ['#ffdf7a', '#a8f0e8'],
+    anchors: [[MOON_JETTY.endX, MOON_JETTY.endZ], [14.8, 66.5], [5.9, -4.7], [-90.5, -63.0]],
+    roam: 3.6, size: 0.15, glow: 1, day: 0, night: 1,
+  });
+
+  // 4) Dynamic Season & Weather Particle Pools (switchable live via J / R keys!)
+  const seasonPools = {
+    spring: life.fallers({ count: 38, cut: 'petal', colors: ['#f5b8c8', '#fae2e8', '#f6e7c4', '#e88aa4'], size: [0.16, 0.25], fall: [0.38, 0.65], sway: 0.75, wind: 0.7 }),
+    summer: life.fallers({ count: 32, cut: 'petal', colors: [C.flameRed, C.bougainvillea, '#f4a261', '#f6e7c4'], size: [0.16, 0.25], fall: [0.45, 0.78], sway: 0.65, wind: 0.65 }),
+    autumn: life.fallers({ count: 42, cut: 'leaf',  colors: ['#d97428', '#b84220', '#e6a838', '#9c4e24'], size: [0.2, 0.3], fall: [0.48, 0.8], sway: 0.72, wind: 0.85 }),
+    winter: life.fallers({ count: 48, cut: 'flake', colors: ['#faf6ee', '#e6eef6', '#f2ece0'], size: [0.16, 0.26], fall: [0.32, 0.55], sway: 0.85, wind: 0.45 }),
+  };
+  const rainPool = life.fallers({ count: 70, cut: 'streak', streak: true, colors: ['#dce8f2', '#c0d6e6'], size: [0.24, 0.38], fall: [3.2, 4.4], sway: 0.05, wind: 0.7 });
+  const mistPool = life.mist({ count: 16, size: [4.2, 7.6], color: '#f3efe4', opacity: 0.38, speed: 0.45, height: [0.6, 1.8] });
+
+  H.onStep((t, dt) => life.update(dt, H.target));
+  H.onRestart(() => life.reset(H.target));
+
+  // ---- 13. 3D Full-Map Overview Mode Controller (V Key / Button) ----
+  const OV_DEFAULT = { x: -20.0, z: -2.0, dist: 380, pitch: 58, yaw: 0 };
+  const ov = {
+    active: false,
+    x: OV_DEFAULT.x, z: OV_DEFAULT.z, dist: OV_DEFAULT.dist, pitch: OV_DEFAULT.pitch, yaw: OV_DEFAULT.yaw,
+    tx: OV_DEFAULT.x, tz: OV_DEFAULT.z, tdist: OV_DEFAULT.dist, tpitch: OV_DEFAULT.pitch, tyaw: OV_DEFAULT.yaw,
+    savedLens: null,
+    savedShadow: null,
+    savedFar: null,
+  };
+
+  const overviewController = (time, dt, ctx) => {
+    const k = 1 - Math.exp(-Math.max(dt, 0.016) * 7.5);
+    ov.x += (ov.tx - ov.x) * k;
+    ov.z += (ov.tz - ov.z) * k;
+    ov.dist += (ov.tdist - ov.dist) * k;
+    ov.pitch += (ov.tpitch - ov.pitch) * k;
+    ov.yaw += (ov.tyaw - ov.yaw) * k;
+
+    if (!ov.savedFar) {
+      ov.savedFar = ctx.camera.far;
+      ctx.camera.far = 1200;
+      ctx.camera.updateProjectionMatrix();
+    }
+
+    ctx.target.set(ov.x, 1.0, ov.z);
+    const yawR = THREE.MathUtils.degToRad(ov.yaw);
+    const pitR = THREE.MathUtils.degToRad(ov.pitch);
+    ctx.camera.position.set(
+      ov.x + Math.sin(yawR) * Math.cos(pitR) * ov.dist,
+      1.0 + Math.sin(pitR) * ov.dist,
+      ov.z + Math.cos(yawR) * Math.cos(pitR) * ov.dist,
+    );
+    ctx.camera.lookAt(ctx.target);
+    ctx.setFocus(ov.x, 1.0, ov.z);
+
+    if (!ov.savedLens) {
+      ov.savedLens = {
+        focusBand: ctx.post.o.focusBand, ramp: ctx.post.o.ramp, maxBlur: ctx.post.o.maxBlur,
+        hazeStart: ctx.post.o.hazeStart, hazeEnd: ctx.post.o.hazeEnd, hazeAmount: ctx.post.o.hazeAmount,
+      };
+      ctx.post.o.focusBand = 0.95;
+      ctx.post.o.ramp = 0.45;
+      ctx.post.o.maxBlur = 5;
+      ctx.post.o.hazeStart = 280;
+      ctx.post.o.hazeEnd = 620;
+      ctx.post.o.hazeAmount = Math.min(ctx.post.o.hazeAmount, 0.12);
+      ctx.post.apply();
+    }
+    if (!ov.savedShadow && ctx.lights?.key?.shadow?.camera) {
+      const sc = ctx.lights.key.shadow.camera;
+      ov.savedShadow = { left: sc.left, right: sc.right, top: sc.top, bottom: sc.bottom, far: sc.far };
+      sc.left = -155; sc.right = 155; sc.top = 155; sc.bottom = -155; sc.far = 420;
+      sc.updateProjectionMatrix();
+      ctx.shadowAt.set(ov.x, 0, ov.z);
+      ctx.fitShadow(ctx.lights, ctx.shadowAt);
+      H.renderer.shadowMap.needsUpdate = true;
+    }
+    if (ctx.shadowAt.distanceTo(ctx.target) > 12) {
+      ctx.shadowAt.copy(ctx.target);
+      ctx.fitShadow(ctx.lights, ctx.shadowAt);
+      H.renderer.shadowMap.needsUpdate = true;
+    }
+  };
+
+  function restoreFromOverview() {
+    const pc = window.__papercraft;
+    if (ov.savedFar && pc?.camera) {
+      pc.camera.far = ov.savedFar;
+      pc.camera.updateProjectionMatrix();
+      ov.savedFar = null;
+    }
+    if (ov.savedLens && pc?.post) {
+      Object.assign(pc.post.o, ov.savedLens);
+      pc.post.apply();
+      ov.savedLens = null;
+    }
+    if (ov.savedShadow && pc?.scene) {
+      pc.scene.traverse((o) => {
+        if (o.isDirectionalLight && o.castShadow && o.shadow?.camera) {
+          Object.assign(o.shadow.camera, ov.savedShadow);
+          o.shadow.camera.updateProjectionMatrix();
+        }
+      });
+      ov.savedShadow = null;
+      H.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  function setOverview(active) {
+    const next = active === undefined ? !ov.active : !!active;
+    if (next === ov.active) return;
+    ov.active = next;
+    ui.setOverviewActive(next);
+    if (next) {
+      walkGoal = null;
+      window.__papercraft?.steer(null);
+      inkRing.fadeOut();
+      ui.hideHint();
+      ov.x = H.target.x; ov.z = H.target.z; ov.dist = H.view.dist; ov.pitch = H.view.pitch; ov.yaw = H.view.yaw;
+      ov.tx = OV_DEFAULT.x; ov.tz = OV_DEFAULT.z; ov.tdist = OV_DEFAULT.dist; ov.tpitch = OV_DEFAULT.pitch; ov.tyaw = OV_DEFAULT.yaw;
+      H.setCameraController(overviewController);
+    } else {
+      restoreFromOverview();
+      H.setCameraController(null);
+      const hp = window.__papercraft?.heroPos;
+      if (hp) window.__papercraft.place(hp.x, hp.z);
+    }
+  }
+
+  const dom = H.renderer.domElement;
+  dom.addEventListener('contextmenu', (e) => { if (ov.active) e.preventDefault(); });
+  dom.addEventListener('wheel', (e) => {
+    if (!ov.active) return;
+    e.preventDefault();
+    const factor = Math.exp(e.deltaY * 0.0012);
+    ov.tdist = THREE.MathUtils.clamp(ov.tdist * factor, 95, 480);
+  }, { passive: false });
+
+  // ---- 14. Proximity Pop-Up Awakening + Live Coordinate Tracker + Diegetic Interactions ----
+  const inkRing = createInkRing(H.scene);
+  const sparks = createPaperSparks(H.scene);
+  let walkGoal = null;
+  let allOpenMode = false; // Default: folded flat, waking up dynamically around 黄未宝 as he walks!
+  let moodIdx = Math.max(0, MOOD_ORDER.findIndex((m) => m.id === flags.MOOD));
+  let moodAnim = null;
+  let userMoved = false;
+  let proxTimer = 0;
+  let hoverPos = null;
+  const _wpos = new THREE.Vector3();
+
+  // Resolve each hinge's world (wx, wz) once (handles hinges riding decks like pier lanterns too)
+  function ensureHingeWorldCoords() {
+    H.scene.updateMatrixWorld(true);
+    for (const h of H.hinges) {
+      if (h._wx !== undefined) continue;
+      if (h.group.parent && h.group.parent !== H.scene) {
+        h.group.getWorldPosition(_wpos);
+        h._wx = _wpos.x;
+        h._wz = _wpos.z;
+      } else {
+        h._wx = h.x;
+        h._wz = h.z;
+      }
+      h._popped = false;
+    }
+  }
+
+  function updateProximityPopups(forceImmediate = false) {
+    ensureHingeWorldCoords();
+    const hp = window.__papercraft?.heroPos;
+    if (!hp) return;
+    let changed = false;
+    // Always keep 黄未宝 standing upright!
+    if (!heroHandle._popped) {
+      heroHandle._popped = true;
+      H.fold(heroHandle, true, 0.02);
+      changed = true;
+    }
+    const forceAll = allOpenMode || ov.active;
+    for (const h of H.hinges) {
+      if (h === heroHandle) continue;
+      if (forceAll) {
+        if (!h._popped) {
+          h._popped = true;
+          const d = Math.hypot(h._wx - hp.x, h._wz - hp.z);
+          H.fold(h, true, Math.min(1.4, 0.04 + d * 0.008));
+          changed = true;
+        }
+        continue;
+      }
+      const d = Math.hypot(h._wx - hp.x, h._wz - hp.z);
+      const isMajor = h.size >= 0.25 || h.sight;
+      const flyBonus = H.isFlying?.() ? 3.5 : 0;
+      const wakeR = (isMajor ? 12.5 : 9.0) + flyBonus;
+      const sleepR = (isMajor ? 16.5 : 12.5) + flyBonus;
+      if (!h._popped && d <= wakeR) {
+        h._popped = true;
+        H.fold(h, true, forceImmediate ? Math.min(0.45, 0.04 + d * 0.018) : Math.min(0.28, d * 0.01));
+        changed = true;
+      } else if (h._popped && d >= sleepR) {
+        h._popped = false;
+        H.fold(h, false, 0.04);
+        changed = true;
+      }
+    }
+    if (changed) H.markShadowDirty?.(1.8);
+  }
+
+  function zoneNameAt(x, z) {
+    if (Math.hypot(x - SWAN_COVE.cx, z - SWAN_COVE.cz) < 4.5 && !onWalkableIsland(x, z)) return '天鹅湖';
+    if (inSwanLake(x, z)) return '天鹅湖咖啡馆 · 湖畔';
+    if (inJiangnanPond(x, z)) return '主展岛 · 江南荷塘';
+    const isl = onWalkableIsland(x, z);
+    if (isl) return isl.name;
+    const br = onBridgeCorridor(x, z);
+    if (br) return br.name || '跨海栈桥';
+    return '杏林湾水面';
+  }
+
+  let seasonIdx = 1; // default: 盛夏凤凰 (summer)
+  let weatherIdx = 0; // default: 微风晴朗 (clear)
+
+  function applyAtmosphere() {
+    const moodId = MOOD_ORDER[moodIdx].id;
+    const season = SEASON_ORDER[seasonIdx];
+    const weather = WEATHER_ORDER[weatherIdx];
+
+    // Toggle seasonal fallers & weather pools cleanly
+    for (const [sid, pool] of Object.entries(seasonPools)) {
+      const on = sid === season.id && (weather.id !== 'rain');
+      if (pool.mesh) pool.mesh.visible = on;
+      pool.day = on ? (weather.id === 'gust' ? 1.0 : 0.45) : 0;
+      pool.night = on ? (weather.id === 'gust' ? 0.8 : 0.3) : 0;
+    }
+    if (rainPool.mesh) rainPool.mesh.visible = weather.id === 'rain';
+    rainPool.day = weather.id === 'rain' ? 1 : 0;
+    rainPool.night = weather.id === 'rain' ? 0.85 : 0;
+    if (mistPool.mesh) mistPool.mesh.visible = weather.id === 'mist';
+    mistPool.day = weather.id === 'mist' ? 1 : 0;
+    mistPool.night = weather.id === 'mist' ? 0.55 : 0;
+
+    // Compose lighting mood with subtle season & weather tint (only modifies daytime clear light; night/dusk keep their glow!)
+    if (moodId === 'day') {
+      const custom = {
+        key: weather.id === 'rain' ? '#e8e8e6' : weather.id === 'mist' ? '#f6e8cc' : season.key,
+        ki: weather.id === 'rain' ? 2.4 : weather.id === 'mist' ? 2.6 : 3.0,
+        fill: weather.id === 'rain' ? '#8ea6bc' : weather.id === 'mist' ? '#7aa4a0' : season.id === 'winter' ? '#b8cce6' : '#f2e0ca',
+        fi: weather.id === 'rain' ? 1.05 : 0.82,
+        leak: weather.id === 'rain' ? '#52687e' : weather.id === 'mist' ? '#4a7068' : season.leak,
+        post: {
+          tint: season.tint,
+          haze: weather.id === 'mist' ? '#8aa6a2' : weather.id === 'rain' ? '#92a4b2' : season.haze,
+          hazeAmount: weather.id === 'mist' ? 0.48 : weather.id === 'rain' ? 0.34 : 0.22,
+          saturation: weather.id === 'rain' ? 0.86 : season.id === 'winter' ? 0.84 : 0.98,
+        },
+      };
+      H.mixMood(custom, custom, 0);
+    } else {
+      H.mixMood(moodId, moodId, 0);
+    }
+    life.setNight?.(moodId === 'night' ? 1 : moodId === 'dusk' ? 0.55 : 0);
+    ui.updateMoodLabel(moodId);
+    ui.updateSeasonLabel(season.id);
+    ui.updateWeatherLabel(weather.id);
+  }
+
+  const setMoodByIndex = (nextIdx) => {
+    const prevId = MOOD_ORDER[moodIdx].id;
+    moodIdx = (nextIdx + MOOD_ORDER.length) % MOOD_ORDER.length;
+    const nextId = MOOD_ORDER[moodIdx].id;
+    if (nextId === 'day') {
+      moodAnim = null;
+      applyAtmosphere();
+    } else {
+      moodAnim = { from: prevId, to: nextId, t: 0, dur: 1.0 };
+      life.setNight?.(nextId === 'night' ? 1 : nextId === 'dusk' ? 0.55 : 0);
+      ui.updateMoodLabel(nextId);
+    }
+  };
+
+  const toggleFlight = () => {
+    if (ov.active) setOverview(false);
+    const nowFlying = H.setFlying?.();
+    ui.updateFlyLabel(nowFlying);
+    ui.hideHint();
+    userMoved = true;
+    updateProximityPopups(true);
+  };
+
+  const toggleAllOpenMode = () => {
+    allOpenMode = !allOpenMode;
+    ui.updateFoldLabel(allOpenMode);
+    updateProximityPopups(true);
+  };
+
+  const ui = createPaperUI({
+    isCapture: new URLSearchParams(location.search).has('capture'),
+    getHeroPos: () => window.__papercraft?.heroPos,
+    onCycleMood: () => setMoodByIndex(moodIdx + 1),
+    onCycleSeason: () => { seasonIdx = (seasonIdx + 1) % SEASON_ORDER.length; applyAtmosphere(); },
+    onCycleWeather: () => { weatherIdx = (weatherIdx + 1) % WEATHER_ORDER.length; applyAtmosphere(); },
+    onToggleFly: toggleFlight,
+    onToggleFold: toggleAllOpenMode,
+    onToggleOverview: (force) => {
+      setOverview(force);
+      updateProximityPopups(true);
+    },
+    onOverviewZoom: (mult) => { ov.tdist = THREE.MathUtils.clamp(ov.tdist * mult, 95, 480); },
+    onOverviewReset: () => {
+      ov.tx = OV_DEFAULT.x; ov.tz = OV_DEFAULT.z; ov.tdist = OV_DEFAULT.dist; ov.tpitch = OV_DEFAULT.pitch; ov.tyaw = OV_DEFAULT.yaw;
+    },
+    onSelectLandmark: (lm) => {
+      userMoved = true;
+      ui.hideHint();
+      walkGoal = null;
+      window.__papercraft?.steer(null);
+      inkRing.fadeOut();
+      if (H.isFlying?.()) { H.setFlying(false); ui.updateFlyLabel(false); }
+      if (ov.active) {
+        ov.active = false;
+        ui.setOverviewActive(false);
+        restoreFromOverview();
+        H.setCameraController(null);
+      }
+      const y = window.__papercraft?.place(lm.visitX, lm.visitZ);
+      if (y !== null) {
+        updateProximityPopups(true);
+        triggerLandmark(lm, true);
+      }
+    },
+  });
+  ui.updateMoodLabel(MOOD_ORDER[moodIdx].id);
+  ui.updateSeasonLabel(SEASON_ORDER[seasonIdx].id);
+  ui.updateWeatherLabel(WEATHER_ORDER[weatherIdx].id);
+  ui.updateFlyLabel(false);
+  ui.updateFoldLabel(false);
+
+  function triggerLandmark(lm, forceShow = false) {
+    const lantern = lanternMap.get(lm.id);
+    const wasLit = lantern?.lit;
+    if (lantern && !lantern.lit) {
+      lantern.lit = true;
+      lantern.catchT = 0;
+      sparks.burst(lm.postX, 1.8, lm.postZ, '#ffd468', 11);
+    }
+    if (!wasLit || forceShow) ui.markVisited(lm);
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ndc = new THREE.Vector2();
+  const hitPt = new THREE.Vector3();
+  let clickStart = null;
+
+  dom.addEventListener('pointerdown', (e) => {
+    clickStart = { x: e.clientX, y: e.clientY, moved: 0, btn: e.button };
+  });
+  window.addEventListener('pointermove', (e) => {
+    // Live ground-plane coordinate readout under cursor (works in BOTH walk mode & 3D overview!)
+    const rect = dom.getBoundingClientRect();
+    if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+      ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
+      raycaster.setFromCamera(ndc, H.camera);
+      if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+        hoverPos = { x: hitPt.x, z: hitPt.z };
+        const hp = window.__papercraft?.heroPos;
+        ui.updateCoords({
+          hero: hp,
+          heroZone: hp ? zoneNameAt(hp.x, hp.z) : '',
+          cursor: hoverPos,
+          zone: zoneNameAt(hitPt.x, hitPt.z),
+        });
+      }
+    }
+
+    if (!clickStart) return;
+    clickStart.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+    if (ov.active) {
+      if (clickStart.btn === 2 || e.shiftKey) {
+        ov.tyaw = THREE.MathUtils.clamp(ov.tyaw - e.movementX * 0.22, -45, 45);
+        ov.tpitch = THREE.MathUtils.clamp(ov.tpitch + e.movementY * 0.16, 42, 74);
+      } else {
+        const panScale = ov.dist * 0.00145;
+        const yr = THREE.MathUtils.degToRad(ov.yaw);
+        const dx = -e.movementX * panScale;
+        const dz = -e.movementY * panScale * 1.25;
+        ov.tx = THREE.MathUtils.clamp(ov.tx + dx * Math.cos(yr) + dz * Math.sin(yr), -115, 65);
+        ov.tz = THREE.MathUtils.clamp(ov.tz - dx * Math.sin(yr) + dz * Math.cos(yr), -105, 98);
+      }
+    }
+  });
+  dom.addEventListener('pointerup', (e) => {
+    if (!clickStart || clickStart.moved >= 6 || ui.isSheetOpen()) {
+      clickStart = null;
+      return;
+    }
+    clickStart = null;
+    const rect = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
+    raycaster.setFromCamera(ndc, H.camera);
+    if (!raycaster.ray.intersectPlane(groundPlane, hitPt)) return;
+
+    let targetX = hitPt.x, targetZ = hitPt.z;
+    const isAir = H.isFlying?.();
+    let surf = isAir ? { y: 0 } : walk.surface(targetX, targetZ);
+    if (!isAir && (!surf || surf.y >= 10)) {
+      for (const lm of LANDMARKS) {
+        if (Math.hypot(hitPt.x - lm.x, hitPt.z - lm.z) < 5.5) {
+          targetX = lm.visitX;
+          targetZ = lm.visitZ;
+          surf = walk.surface(targetX, targetZ);
+          break;
+        }
+      }
+    }
+    if (surf && surf.y < 10) {
+      userMoved = true;
+      ui.hideHint();
+      if (ov.active) {
+        ov.active = false;
+        ui.setOverviewActive(false);
+        restoreFromOverview();
+        H.setCameraController(null);
+        window.__papercraft?.place(targetX, targetZ);
+        updateProximityPopups(true);
+      } else {
+        walkGoal = { x: targetX, z: targetZ, stuckT: 0, lastD: Infinity };
+        inkRing.show(targetX, surf.y, targetZ);
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (ov.active) {
+        setOverview(false);
+        updateProximityPopups(true);
+      }
+      userMoved = true;
+      ui.hideHint();
+      if (walkGoal) {
+        walkGoal = null;
+        window.__papercraft?.steer(null);
+        inkRing.fadeOut();
+      }
+    }
+  });
+
+  H.onStep((t, dt) => {
+    inkRing.update(dt);
+    sparks.update(dt);
+    if (ov.active) ui.updateOverviewPins(H.camera, dom);
+
+    if (moodAnim) {
+      moodAnim.t += dt;
+      const k = Math.min(1, moodAnim.t / moodAnim.dur);
+      const e = k * k * (3 - 2 * k);
+      H.mixMood(moodAnim.from, moodAnim.to, e);
+      if (k >= 1) moodAnim = null;
+    }
+
+    for (const lantern of lanternMap.values()) {
+      if (lantern.catchT >= 0 && lantern.catchT < 2.2) {
+        lantern.catchT += dt;
+        const u = Math.min(1, lantern.catchT / 0.6);
+        const rise = u < 1 ? (1 - Math.pow(1 - u, 3)) * 1.85 : 1.28 + Math.exp(-(lantern.catchT - 0.6) * 2.5) * 0.45 * Math.cos((lantern.catchT - 0.6) * 16);
+        lantern.setGlow(rise);
+      }
+    }
+
+    const hp = window.__papercraft?.heroPos;
+    if (!hp) return;
+
+    // Proximity pop-up awakening check (~8 Hz) + live hero coordinate readout
+    proxTimer += dt;
+    if (proxTimer >= 0.12) {
+      proxTimer = 0;
+      updateProximityPopups(false);
+      ui.updateCoords({
+        hero: hp,
+        heroZone: zoneNameAt(hp.x, hp.z),
+        cursor: hoverPos,
+        zone: hoverPos ? zoneNameAt(hoverPos.x, hoverPos.z) : zoneNameAt(hp.x, hp.z),
+      });
+    }
+
+    if (walkGoal) {
+      const dx = walkGoal.x - hp.x, dz = walkGoal.z - hp.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.75) {
+        walkGoal = null;
+        window.__papercraft.steer(null);
+        inkRing.fadeOut();
+      } else {
+        window.__papercraft.steer(dx, dz);
+        if (Math.abs(dist - walkGoal.lastD) < 0.008) walkGoal.stuckT += dt;
+        else walkGoal.stuckT = 0;
+        walkGoal.lastD = dist;
+        if (walkGoal.stuckT > 0.75) {
+          walkGoal = null;
+          window.__papercraft.steer(null);
+          inkRing.fadeOut();
+        }
+      }
+    }
+
+    if (userMoved || Math.hypot(hp.x - HERO_START[0], hp.z - HERO_START[1]) > 2.2) {
+      for (const lm of LANDMARKS) {
+        const lantern = lanternMap.get(lm.id);
+        if (lantern && !lantern.lit && Math.hypot(hp.x - lm.x, hp.z - lm.z) < lm.radius) {
+          triggerLandmark(lm, false);
+        }
+      }
+    }
+  });
+
+  H.onRestart(() => {
+    for (const h of H.hinges) h._popped = false;
+    proxTimer = 0;
+  });
+
+  // Boot: everything starts folded flat EXCEPT 黄未宝 and the pop-ups immediately around him!
+  H.cue(0.02, () => {
+    allOpenMode = new URLSearchParams(location.search).has('allopen');
+    ui.updateFoldLabel(allOpenMode);
+    updateProximityPopups(true);
+  });
+
+  H.start();
+  applyAtmosphere();
+  window.__papercraftOverview = {
+    setOverview: (on) => { setOverview(on); updateProximityPopups(true); },
+    setFlying: (on) => { const f = H.setFlying?.(on); ui.updateFlyLabel(f); updateProximityPopups(true); return f; },
+    setSeason: (i) => { seasonIdx = i % SEASON_ORDER.length; applyAtmosphere(); },
+    setWeather: (i) => { weatherIdx = i % WEATHER_ORDER.length; applyAtmosphere(); },
+    state: ov,
+  };
+  if (flags.MOOD === 'night') life.setNight?.(1);
+  else if (flags.MOOD === 'dusk') life.setNight?.(0.55);
+  if (new URLSearchParams(location.search).has('overview')) {
+    H.cue(0.05, () => setOverview(true));
+  }
+}

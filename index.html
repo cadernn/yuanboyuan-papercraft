@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>纸艺园博苑 · 厦门园林博览苑立体折纸游园</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --paper: #f3e7ce;
+    --paper-deep: #e6d4b3;
+    --paper-cream: #fbf5e6;
+    --ink: #3f2818;
+    --ink-soft: rgba(63, 40, 24, 0.68);
+    --seal: #b83b2c;
+    --seal-dark: #812419;
+    --bay: #6aa4b4;
+    --serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bay);
+    font-family: var(--serif);
+    color: var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: pointer;
+  }
+
+  /* ---- Subtle Corner Paper Tabs (Zero Chrome: folded cream cardstock bookmarks) ---- */
+  #paper-ui {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .paper-tabs {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    pointer-events: auto;
+  }
+
+  .paper-tab {
+    appearance: none;
+    border: 1.5px solid rgba(72, 46, 28, 0.42);
+    border-top-color: rgba(255, 250, 238, 0.9);
+    border-left-color: rgba(255, 250, 238, 0.78);
+    background: linear-gradient(155deg, var(--paper-cream) 0%, var(--paper) 62%, var(--paper-deep) 100%);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    padding: 7px 13px;
+    border-radius: 3px;
+    cursor: pointer;
+    box-shadow: 2px 3px 0 rgba(56, 34, 18, 0.16), 0 4px 10px rgba(42, 26, 14, 0.14);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .paper-tab:hover {
+    transform: translateY(-1.5px);
+    box-shadow: 2px 4px 0 rgba(56, 34, 18, 0.2), 0 6px 14px rgba(42, 26, 14, 0.18);
+  }
+  .paper-tab:active {
+    transform: translateY(0.5px);
+  }
+  .paper-tab.active-tab {
+    background: linear-gradient(155deg, #c64736 0%, var(--seal) 75%, var(--seal-dark) 100%);
+    color: var(--paper-cream);
+    border-color: var(--seal-dark);
+  }
+
+  /* ---- 3D Overview Floating Paper Landmark Pins ---- */
+  #overview-pins {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    z-index: 8;
+  }
+  #overview-pins.show { opacity: 1; }
+
+  .ov-pin {
+    position: fixed;
+    top: 0;
+    left: 0;
+    appearance: none;
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 6px 2px 3px;
+    background: linear-gradient(160deg, var(--paper-cream), var(--paper));
+    border: 1px solid rgba(72, 46, 28, 0.48);
+    border-radius: 2px;
+    font-family: var(--serif);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.02em;
+    box-shadow: 1px 2px 0 rgba(48, 28, 14, 0.18), 0 2px 6px rgba(24, 14, 6, 0.14);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .ov-pin::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 3.5px solid transparent;
+    border-right: 3.5px solid transparent;
+    border-top: 4px solid rgba(72, 46, 28, 0.62);
+  }
+  .ov-pin:hover {
+    background: var(--paper-cream);
+    border-color: var(--seal);
+    z-index: 20;
+  }
+  .ov-pin .ov-seal {
+    padding: 0.5px 3px;
+    border-radius: 1.5px;
+    background: rgba(72, 46, 28, 0.12);
+    color: var(--ink);
+    font-size: 8.5px;
+    line-height: 1.2;
+  }
+  .ov-pin.stamped .ov-seal {
+    background: var(--seal);
+    color: var(--paper-cream);
+  }
+
+  /* ---- 3D Overview Bottom Paper Control Bar ---- */
+  .overview-bar {
+    position: fixed;
+    left: 50%;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 24px);
+    opacity: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: linear-gradient(155deg, var(--paper-cream), var(--paper));
+    border: 1.5px solid rgba(72, 46, 28, 0.45);
+    border-radius: 4px;
+    box-shadow: 2px 4px 0 rgba(54, 32, 16, 0.18), 0 10px 22px rgba(26, 14, 6, 0.22);
+    transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 12;
+  }
+  .overview-bar.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    pointer-events: auto;
+  }
+  .ov-tip {
+    font-size: 12px;
+    color: var(--ink-soft);
+    letter-spacing: 0.05em;
+    margin-right: 4px;
+    white-space: nowrap;
+  }
+  .ov-btn {
+    appearance: none;
+    background: rgba(255, 250, 238, 0.72);
+    border: 1.2px solid rgba(72, 46, 28, 0.4);
+    border-radius: 3px;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .ov-btn:hover { background: var(--paper-cream); border-color: var(--seal); }
+  .ov-btn.primary { background: var(--seal); color: var(--paper-cream); border-color: var(--seal-dark); }
+
+  /* ---- Handcrafted Paper Coordinate Readout (Bottom-Right) ---- */
+  .coord-box {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    pointer-events: auto;
+    background: linear-gradient(155deg, var(--paper-cream), var(--paper));
+    border: 1.5px solid rgba(72, 46, 28, 0.42);
+    border-top-color: rgba(255, 250, 238, 0.9);
+    border-left-color: rgba(255, 250, 238, 0.8);
+    border-radius: 3px;
+    padding: 7px 11px;
+    box-shadow: 2px 3px 0 rgba(56, 34, 18, 0.16), 0 4px 10px rgba(32, 18, 10, 0.14);
+    font-size: 11.5px;
+    line-height: 1.48;
+    color: var(--ink);
+    min-width: 196px;
+    z-index: 12;
+  }
+  .coord-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .coord-row + .coord-row { margin-top: 2px; }
+  .coord-lbl { color: var(--ink-soft); font-size: 10.5px; }
+  .coord-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; font-size: 11px; }
+  .coord-foot {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px dashed rgba(72, 46, 28, 0.28);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--seal);
+  }
+  .coord-copy {
+    appearance: none;
+    background: rgba(184, 59, 44, 0.08);
+    border: 1px solid rgba(184, 59, 44, 0.42);
+    border-radius: 2px;
+    color: var(--seal);
+    font-family: var(--serif);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    cursor: pointer;
+  }
+  .coord-copy:hover { background: var(--seal); color: var(--paper-cream); }
+
+  .stamp-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: var(--seal);
+    color: var(--paper-cream);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+
+  /* ---- Subtle Corner Title Seal (Top-Left) ---- */
+  .title-bookmark {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    background: linear-gradient(160deg, var(--paper-cream), var(--paper));
+    border: 1.5px solid rgba(72, 46, 28, 0.36);
+    border-top-color: rgba(255, 250, 238, 0.9);
+    border-left-color: rgba(255, 250, 238, 0.8);
+    border-radius: 3px;
+    padding: 7px 14px;
+    box-shadow: 2px 3px 0 rgba(56, 34, 18, 0.15), 0 4px 12px rgba(42, 26, 14, 0.12);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .title-seal {
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--seal);
+    color: var(--seal);
+    font-size: 11px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    border-radius: 2px;
+    line-height: 1;
+    transform: rotate(-4deg);
+  }
+  .title-text strong {
+    display: block;
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    line-height: 1.15;
+  }
+  .title-text small {
+    display: block;
+    font-size: 10.5px;
+    color: var(--ink-soft);
+    letter-spacing: 0.08em;
+    margin-top: 1px;
+  }
+
+  /* ---- Fading Serif Bottom Hint (paper-ui.md section 2) ---- */
+  .hint {
+    position: fixed;
+    left: 50%;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: rgba(255, 244, 222, 0.9);
+    text-shadow: 0 1px 4px rgba(42, 24, 12, 0.72);
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity 1.3s ease;
+  }
+  .hint.faded { opacity: 0; }
+
+  /* ---- Landmark Discovery Paper Postcard Strip ---- */
+  .postcard {
+    position: fixed;
+    left: max(18px, env(safe-area-inset-left));
+    bottom: max(20px, env(safe-area-inset-bottom));
+    width: min(340px, calc(100vw - 36px));
+    background: linear-gradient(150deg, var(--paper-cream) 0%, var(--paper) 65%, var(--paper-deep) 100%);
+    border: 1.5px solid rgba(72, 46, 28, 0.45);
+    border-top-color: rgba(255, 250, 238, 0.92);
+    border-left-color: rgba(255, 250, 238, 0.85);
+    border-radius: 3px;
+    padding: 13px 15px;
+    box-shadow: 3px 5px 0 rgba(54, 32, 16, 0.18), 0 10px 24px rgba(32, 18, 10, 0.22);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    opacity: 0;
+    transform: translateY(20px) rotate(-1.2deg);
+    transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .postcard.show {
+    opacity: 1;
+    transform: translateY(0) rotate(-0.4deg);
+  }
+  .pc-seal {
+    flex: 0 0 42px;
+    height: 42px;
+    border: 2px solid var(--seal);
+    border-radius: 3px;
+    color: var(--seal);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    display: grid;
+    place-items: center;
+    background: rgba(184, 59, 44, 0.06);
+    transform: rotate(-6deg);
+    box-shadow: inset 0 0 0 1px rgba(184, 59, 44, 0.25);
+  }
+  .pc-body strong {
+    display: block;
+    font-size: 15px;
+    letter-spacing: 0.06em;
+  }
+  .pc-body .pc-sub {
+    display: block;
+    font-size: 11px;
+    color: var(--seal);
+    letter-spacing: 0.06em;
+    margin: 2px 0 5px;
+  }
+  .pc-body p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+  }
+
+  /* ---- Fold-Out Cream Cardstock Guide Sheet (游园手账, paper-ui.md section 3) ---- */
+  .sheet-wrap {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(30, 20, 12, 0.36);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.42s ease;
+    padding: 18px;
+  }
+  .sheet-wrap.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .guide-sheet {
+    width: min(860px, 100%);
+    max-height: min(620px, 90dvh);
+    background: linear-gradient(155deg, var(--paper-cream) 0%, var(--paper) 60%, var(--paper-deep) 100%);
+    border: 2px solid rgba(72, 46, 28, 0.55);
+    border-radius: 4px;
+    box-shadow: 0 22px 48px rgba(18, 10, 5, 0.45), inset 0 0 0 5px var(--paper), inset 0 0 0 6.5px rgba(72, 46, 28, 0.34);
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transform: translateY(38px) rotate(-1.8deg);
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: hidden;
+  }
+  .sheet-wrap.open .guide-sheet {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px dashed rgba(72, 46, 28, 0.35);
+    padding-bottom: 10px;
+  }
+  .sheet-head h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: 0.14em;
+  }
+  .sheet-head p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--ink-soft);
+    letter-spacing: 0.05em;
+  }
+  .sheet-close {
+    appearance: none;
+    background: transparent;
+    border: 1.5px solid rgba(72, 46, 28, 0.42);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 13px;
+    padding: 5px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .sheet-close:hover { background: rgba(72, 46, 28, 0.08); }
+
+  .sheet-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 16px;
+    min-height: 0;
+    flex: 1;
+  }
+  @media (max-width: 720px) {
+    .sheet-grid { grid-template-columns: 1fr; overflow-y: auto; }
+  }
+
+  .map-frame {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #guide-map-canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 440 / 390;
+    border: 1.5px solid rgba(72, 46, 28, 0.42);
+    border-radius: 2px;
+    cursor: pointer;
+    box-shadow: inset 0 0 12px rgba(72, 46, 28, 0.12);
+  }
+  .map-caption {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+
+  .stamp-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+    overflow-y: auto;
+    padding-right: 4px;
+    max-height: 410px;
+  }
+  .stamp-item {
+    appearance: none;
+    text-align: left;
+    background: rgba(255, 250, 238, 0.52);
+    border: 1px solid rgba(72, 46, 28, 0.25);
+    border-radius: 3px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-family: var(--serif);
+    color: var(--ink);
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+  .stamp-item:hover {
+    background: rgba(255, 250, 238, 0.9);
+    transform: translateX(2px);
+  }
+  .seal-chip {
+    flex: 0 0 34px;
+    height: 30px;
+    border: 1.5px dashed rgba(72, 46, 28, 0.35);
+    border-radius: 2px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(72, 46, 28, 0.45);
+  }
+  .stamp-item.stamped .seal-chip {
+    border: 1.5px solid var(--seal);
+    color: var(--seal);
+    background: rgba(184, 59, 44, 0.08);
+    transform: rotate(-4deg);
+  }
+  .stamp-meta strong {
+    display: block;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+  .stamp-meta small {
+    display: block;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .stamp-item.stamped .stamp-meta small {
+    color: var(--seal);
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "papercraft/": "./"
+  }
+}
+</script>
+</head>
+<body>
+<div id="paper-ui">
+  <div class="title-bookmark">
+    <div class="title-seal">纸艺</div>
+    <div class="title-text">
+      <strong>纸艺园博苑</strong>
+      <small>厦门杏林湾立体折纸游园</small>
+    </div>
+  </div>
+
+  <div class="paper-tabs">
+    <button class="paper-tab" id="btn-fly" type="button">御风飞行 (F)</button>
+    <button class="paper-tab" id="btn-overview" type="button">俯瞰全图 (V)</button>
+    <button class="paper-tab" id="btn-guide" type="button">
+      游园手账 (M) <span class="stamp-pill" id="stamp-count">0/29</span>
+    </button>
+    <button class="paper-tab" id="btn-mood" type="button">天色 · 晴日 (T)</button>
+    <button class="paper-tab" id="btn-season" type="button">季节 · 盛夏凤凰 (J)</button>
+    <button class="paper-tab" id="btn-weather" type="button">天气 · 微风晴朗 (R)</button>
+    <button class="paper-tab" id="btn-fold" type="button">漫步唤醒 (Space)</button>
+    <button class="paper-tab" id="btn-music" type="button">琴音 · 关 (S)</button>
+  </div>
+
+  <div id="overview-pins"></div>
+
+  <div class="overview-bar" id="overview-bar">
+    <span class="ov-tip">俯瞰全园 · 拖拽平移 · 滚轮缩放 · 点击任意纸艺标签直达游览</span>
+    <button class="ov-btn" id="btn-ov-in" type="button">放大 (+)</button>
+    <button class="ov-btn" id="btn-ov-out" type="button">缩小 (-)</button>
+    <button class="ov-btn" id="btn-ov-reset" type="button">全园居中</button>
+    <button class="ov-btn primary" id="btn-ov-exit" type="button">返回角色 (V)</button>
+  </div>
+
+  <div class="postcard" id="postcard">
+    <div class="pc-seal" id="pc-seal">南门</div>
+    <div class="pc-body">
+      <strong id="pc-title">南门迎宾牌楼</strong>
+      <span class="pc-sub" id="pc-island">主展岛 · 新收集纸艺印章</span>
+      <p id="pc-desc"></p>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">WASD / 点击漫步 · F 御风飞行 · J/R 切季节与天气 · V 俯瞰全图 · C 复制角色坐标</div>
+
+  <div class="coord-box" id="coord-box">
+    <div class="coord-row"><span class="coord-lbl">黄未宝</span><span class="coord-val" id="coord-hero">X 25.6, Z 76.0</span></div>
+    <div class="coord-row"><span class="coord-lbl">指针处</span><span class="coord-val" id="coord-cursor">X --, Z --</span></div>
+    <div class="coord-foot">
+      <span id="coord-zone">主展岛</span>
+      <button class="coord-copy" id="btn-coord-copy" type="button">复制角色坐标 (C)</button>
+    </div>
+  </div>
+
+  <div class="sheet-wrap" id="guide-sheet-wrap">
+    <div class="guide-sheet">
+      <div class="sheet-head">
+        <div>
+          <h2>厦门园博苑 · 纸艺游园手账</h2>
+          <p>点击手绘地图红点或右侧景点，即可携黄未宝直达游览并点亮纸艺印章</p>
+        </div>
+        <button class="sheet-close" id="btn-sheet-close" type="button">合上手账 (Esc)</button>
+      </div>
+      <div class="sheet-grid">
+        <div class="map-frame">
+          <canvas id="guide-map-canvas" width="440" height="390"></canvas>
+          <div class="map-caption">南门至月光环直线中轴 · 喷泉左侧天鹅湖 · 右侧江南园</div>
+        </div>
+        <div class="stamp-list" id="stamp-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/scene.js"></script>
+</body>
+</html>
