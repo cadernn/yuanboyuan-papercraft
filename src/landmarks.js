@@ -11,7 +11,9 @@ import {
   paintKidsCanopy, paintWetlandThatch, paintConservatoryDome, paintSaguaroCactus,
   paintMacauRuins, paintBambooGrove, paintXianGate, paintFossilWood, paintTaiwanWall,
   shapeCypress, paintCypress, shapeWillow, paintWillow, paintSwanCafe,
-  shapeWupengBoat, paintWupengBoat,
+  shapeWupengBoat, paintWupengBoat, paintBlueGlazeRoof, paintTulouWall,
+  paintLighthouseWall, paintArcDeTriomphe, paintBritishBooth,
+  paintOnionDome, paintGoat, paintHorseRider,
 } from './prints.js';
 
 const smooth01 = (a, b, x) => {
@@ -1831,5 +1833,703 @@ export function buildHongKongPlaza(H, x, z, seed = 1060) {
   H.lamp(x, 2.2, z + 1.4, 1.0, 9);
   return handle;
 }
+
+// ---- 32. 北京园 · 三重蓝瓦圆殿 (3-Tier Sapphire-Blue Glazed Circular Temple of Heaven!) ----
+export function buildBeijingTemple(H, x, z, seed = 1080) {
+  const g = new THREE.Group();
+  g.name = '北京园三重蓝瓦圆殿';
+  const print = H.cardOpts(x, z, 1, null, 0.65);
+
+  // Circular white marble terraced altar base
+  const altar = prismFold(P2.shape.ngon(10, 3.0), {
+    h: 1.05, roof: 'flat', center: true, paper: H.paper, seed, print,
+    paints: {
+      wall: paintGraniteStone({ accent: '#2e5c9e', trimGold: true, courses: 2 }),
+      roof: paintPlanks({ color: C.whiteGranite, count: 5 }),
+    },
+  });
+  g.add(altar);
+
+  const tiers = [
+    { r: 2.25, y: 1.05, h: 1.85, roofH: 1.05 },
+    { r: 1.72, y: 2.9,  h: 1.55, roofH: 0.95 },
+    { r: 1.2,  y: 4.45, h: 1.35, roofH: 1.75 },
+  ];
+  const parts = [];
+  tiers.forEach((tr, idx) => {
+    const p = prismFold(P2.shape.ngon(10, tr.r), {
+      h: tr.h, roof: 'pyramid', roofH: tr.roofH, center: true,
+      paper: H.paper, seed: seed + 10 + idx * 7, print,
+      paints: {
+        wall: paintNorthernPalace({ plaque: null }),
+        roof: paintBlueGlazeRoof({ base: idx === 2 ? '#3668b0' : '#285292', ridge: C.royalGold, rows: 4 }),
+      },
+    });
+    p.position.y = tr.y;
+    g.add(p);
+    parts.push({ node: p, baseY: tr.y, idx });
+  });
+
+  g.userData.follow = (p) => {
+    const k = p ?? 1;
+    altar.userData.follow?.(smooth01(0, 0.45, k));
+    for (const item of parts) {
+      const tk = smooth01(0.08 + item.idx * 0.14, 0.56 + item.idx * 0.14, k);
+      item.node.position.y = item.baseY * tk;
+      item.node.userData.follow?.(tk);
+    }
+  };
+  g.userData.follow(1);
+
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 7.8, x, z, scale: MS * 1.06, solid: 3.0, level: true, sight: true });
+  H.lamp(x, 2.4, z + 2.0, 1.05, 10);
+  return handle;
+}
+
+// ---- 33. 闽台岛 · 福建圆形土楼 (12-Sided Circular Hakka Earthen Tulou Ring Fortress!) ----
+export function buildFujianTulou(H, x, z, seed = 1100) {
+  const g = new THREE.Group();
+  g.name = '福建圆形土楼';
+  const print = H.cardOpts(x, z, 1, null, 0.65);
+
+  const ring = prismFold(P2.shape.ngon(12, 3.3), {
+    h: 3.35, roof: 'pyramid', roofH: 1.25, center: true,
+    paper: H.paper, seed, print,
+    paints: {
+      wall: paintTulouWall(),
+      roof: paintSlateRoof({ base: '#444e58', trim: '#c89a64', rows: 5 }),
+    },
+  });
+  g.add(ring);
+
+  // Inner courtyard dark circle roof cap hint + iconic crimson arched front gateway card!
+  const gate = makeCard([[-1.1, 0], [1.1, 0], [1.1, 1.9], [-1.1, 1.9]], {
+    paper: H.paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'],
+    seed: seed + 15, pxPerUnit: 38, effects: 1,
+    paint: (P) => {
+      P.gradient(C.whiteGranite, C.graniteShade, 0.5); P.felt(0.75);
+      P.layer((gg) => {
+        gg.fillStyle = '#7e241c';
+        gg.beginPath(); gg.moveTo(-0.55, 0); gg.lineTo(0.55, 0); gg.lineTo(0.55, 1.1);
+        gg.arc(0, 1.1, 0.55, 0, Math.PI, false); gg.closePath(); gg.fill();
+        gg.fillStyle = '#3a2216'; gg.fillRect(-0.7, 1.5, 1.4, 0.3);
+      }, '#7e241c', { lip: 0.7, depth: 0.7 });
+      P.glow((gg) => { gg.fillRect(-0.35, 0.2, 0.7, 0.9); });
+    },
+  });
+  gate.position.set(0, 0, 3.38);
+  g.add(gate);
+
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 4.8, x, z, yaw: -0.2, scale: MS, solid: 3.4, level: true, sight: true });
+  H.lamp(x, 1.8, z + 2.2, 0.95, 9);
+  return handle;
+}
+
+// ---- 34. 海洋岛 · 红白海滨灯塔 (Tall Tapered 10-Sided Red-White Striped Lighthouse!) ----
+export function buildOceanLighthouse(H, x, z, seed = 1120) {
+  const print = H.cardOpts(x, z, 1, null, 0.65);
+  const g = prismFold(P2.shape.ngon(10, 1.85), {
+    h: 7.4, roof: 'pyramid', roofH: 1.55, center: true,
+    paper: H.paper, seed, print,
+    paints: {
+      wall: paintLighthouseWall(),
+      roof: paintGlazeRoof({ base: C.flameRed, ridge: '#fbf5e6', rows: 4 }),
+    },
+  });
+  g.name = '海洋岛海滨灯塔';
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 9.0, x, z, scale: MS, solid: 2.0, level: true, sight: true });
+  H.lamp(x, 4.6, z + 1.2, 1.35, 13);
+  return handle;
+}
+
+// ---- 35. 杭州园 · 三潭印月水中石塔 (3 Classic Gourd-Shaped Glowing Water Stone Lanterns!) ----
+export function buildHangzhouThreePools(H, cx, cz, seed = 1140) {
+  const pagodaPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -0.58, 0, 1.16, 0.32, 0.06);
+    D.rect(gg, -0.26, 0.28, 0.52, 0.55, 0.06);
+    D.ell(gg, 0, 1.15, 0.62, 0.55); // hollow round moon-lantern belly!
+    D.poly(gg, [[-0.78, 1.55], [0.78, 1.55], [0, 2.05]]);
+    D.ell(gg, 0, 2.2, 0.2, 0.26);
+    D.poly(gg, [[-0.1, 2.38], [0.1, 2.38], [0, 2.75]]);
+  }, { w: 1.8, h: 2.9, res: 56, name: 'three-pools-lantern' });
+
+  const lanternPaint = (P) => {
+    P.gradient('#dfd8c6', '#afa692', 0.5); P.felt(0.8);
+    P.layer((gg) => {
+      gg.fillStyle = '#5c5446'; gg.fillRect(-0.56, 0, 1.12, 0.3);
+      gg.fillStyle = '#ffd87a';
+      for (const ox of [-0.24, 0, 0.24]) {
+        gg.beginPath(); gg.arc(ox, 1.15, 0.14, 0, Math.PI * 2); gg.fill();
+      }
+      gg.fillStyle = C.slateTile;
+      gg.beginPath(); gg.moveTo(-0.74, 1.56); gg.lineTo(0.74, 1.56); gg.lineTo(0, 2.02); gg.closePath(); gg.fill();
+    }, '#ffd87a', { lip: 0.7, depth: 0.7 });
+    P.glow((gg) => { gg.beginPath(); gg.arc(0, 1.15, 0.34, 0, Math.PI * 2); gg.fill(); });
+    P.innerShade(C.ink, { alpha: 0.28, blurPx: 5 });
+  };
+
+  const mat = H.printed(pagodaPts, lanternPaint, { res: 0.76, cross: true });
+  const spots = [[cx, cz - 1.25], [cx - 1.45, cz + 0.95], [cx + 1.45, cz + 0.95]];
+  for (const [lx, lz] of spots) {
+    const h = H.popup(pagodaPts, null, { materials: mat, x: lx, z: lz, cross: true, scale: 1.05 * MS, sway: 0 });
+    H.glowing(h.group);
+    h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  }
+  H.lamp(cx, 1.5, cz, 0.85, 8);
+}
+
+// ---- 36. 法国园 · 奶油白凯旋门 (Walkable Limestone Triumphal Arch + Clipped Topiaries!) ----
+export function buildFrenchArch(H, x, z, seed = 1160) {
+  const g = new THREE.Group();
+  g.name = '法国园凯旋门';
+  const print = H.cardOpts(x, z, 1, null, 0.74);
+  const base = { paper: H.paper, thickness: 0.1, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], ...print };
+
+  const archPts = [[-3.1, 0], [3.1, 0], [3.1, 5.2], [3.35, 5.2], [3.35, 5.75], [-3.35, 5.75], [-3.35, 5.2], [-3.1, 5.2]];
+  const holePts = [[-1.35, 0.08], [1.35, 0.08], [1.35, 2.35]];
+  for (let i = 1; i < 10; i++) {
+    const a = (i / 10) * Math.PI;
+    holePts.push([Math.cos(a) * 1.35, 2.35 + Math.sin(a) * 1.35]);
+  }
+  holePts.push([-1.35, 2.35]);
+
+  const front = makeCard(archPts, { ...base, seed, holes: [holePts], paint: paintArcDeTriomphe() });
+  const back  = makeCard(archPts, { ...base, seed: seed + 1, holes: [holePts], paint: paintArcDeTriomphe() });
+  back.position.z = -1.1;
+  g.add(back, front);
+
+  for (const s of [-1, 1]) {
+    const side = makeCard([[-0.55, 0], [0.55, 0], [0.55, 5.2], [-0.55, 5.2]], {
+      ...base, seed: seed + (s > 0 ? 4 : 5), paint: paintGraniteStone({ accent: '#d6c8ac', courses: 6 }),
+    });
+    side.position.set(s * 3.05, 0, -0.55);
+    side.rotation.y = Math.PI / 2;
+    g.add(side);
+  }
+
+  const handle = H.popup(null, null, { node: g, height: 5.8, x, z, yaw: 0.35, scale: MS, level: true, sight: true });
+  H.walk.solid(x - 2.1 * MS, z, 0.9 * MS);
+  H.walk.solid(x + 2.1 * MS, z, 0.9 * MS);
+  H.lamp(x, 2.2, z + 1.4, 0.85, 8);
+  return handle;
+}
+
+// ---- 37. 英国园 · 红色电话亭与玫瑰花廊 (Vermilion British K6 Booth + Rose Pergola!) ----
+export function buildBritishGarden(H, x, z, seed = 1180) {
+  const print = H.cardOpts(x, z, 1, null, 0.72);
+  const booth = prismFold([[-0.85, -0.85], [0.85, -0.85], [0.85, 0.85], [-0.85, 0.85]], {
+    h: 3.4, roof: 'pyramid', roofH: 0.65, center: true,
+    paper: H.paper, seed, print,
+    paints: {
+      wall: paintBritishBooth(),
+      roof: (P) => { P.gradient('#d4362a', '#9c2018', 0.5); P.felt(0.7); },
+    },
+  });
+  booth.name = '英国园红电话亭';
+  H.glowing(booth);
+  const handle = H.popup(null, null, { node: booth, height: 4.1, x, z, yaw: -0.25, scale: MS, solid: 1.15, level: true, sight: true });
+  H.lamp(x, 1.8, z + 1.0, 0.8, 8);
+
+  // White blooming rose pergola arch right beside the red phone booth!
+  const archPts = [[-2.4, 0], [2.4, 0], [2.4, 2.6]];
+  for (let i = 0; i <= 14; i++) {
+    const a = (i / 14) * Math.PI;
+    archPts.push([Math.cos(a) * 2.4, 2.6 + Math.sin(a) * 1.8]);
+  }
+  archPts.push([-2.4, 2.6]);
+  const holePts = [[-1.5, 0.08], [1.5, 0.08], [1.5, 2.4]];
+  for (let i = 1; i < 10; i++) {
+    const a = (i / 10) * Math.PI;
+    holePts.push([Math.cos(a) * 1.5, 2.4 + Math.sin(a) * 1.1]);
+  }
+  holePts.push([-1.5, 2.4]);
+  const roseArch = makeCard(archPts, {
+    paper: H.paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'],
+    seed: seed + 12, pxPerUnit: 36, effects: 1, holes: [holePts],
+    paint: (P) => {
+      P.gradient('#fbf6ea', '#e6decb', 0.5); P.felt(0.7);
+      P.layer((gg) => {
+        gg.fillStyle = '#5a8a56';
+        for (let i = 0; i <= 10; i++) {
+          const a = (i / 10) * Math.PI;
+          gg.beginPath(); gg.arc(Math.cos(a) * 2.0, 2.6 + Math.sin(a) * 1.45, 0.34, 0, Math.PI * 2); gg.fill();
+        }
+        gg.fillStyle = C.bougainvillea;
+        for (let i = 1; i < 10; i++) {
+          const a = (i / 10) * Math.PI;
+          gg.beginPath(); gg.arc(Math.cos(a) * 1.95, 2.65 + Math.sin(a) * 1.4, 0.22, 0, Math.PI * 2); gg.fill();
+        }
+      }, C.bougainvillea, { lip: 0.7, depth: 0.7 });
+    },
+  });
+  H.popup(null, null, { node: roseArch, height: 4.4, x: x + 1.8, z: z - 1.2, yaw: -0.25, scale: MS, level: true });
+  return handle;
+}
+
+// ---- 38. 厦门园 · 白色三角钢琴与三角梅花瀑 (Sculptural White Origami Grand Piano + Bougainvillea!) ----
+export function buildXiamenPianoGarden(H, x, z, seed = 1200) {
+  const g = new THREE.Group();
+  g.name = '厦门园钢琴花瀑';
+  const print = H.cardOpts(x, z, 1, null, 0.74);
+  const base = { paper: H.paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], ...print };
+
+  // Stepped marble platform base
+  const plinth = prismFold(P2.shape.ngon(8, 2.5), {
+    h: 0.7, roof: 'flat', center: true, paper: H.paper, seed, print,
+    paints: {
+      wall: paintGraniteStone({ accent: C.bougainvillea, trimGold: true, courses: 2 }),
+      roof: paintPlanks({ color: '#f4eedf', count: 5 }),
+    },
+  });
+  g.add(plinth);
+
+  // Sculptural White Grand Piano silhouette (body + black/white keyboard + propped open wing lid!)
+  const pianoPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -1.7, 0, 0.28, 1.35, 0.05);
+    D.rect(gg, 1.35, 0, 0.28, 1.35, 0.05);
+    D.rect(gg, -0.15, 0, 0.28, 1.35, 0.05);
+    D.rect(gg, -1.85, 1.15, 3.7, 0.85, 0.14);
+    // Open angled grand piano lid!
+    D.poly(gg, [[-1.75, 1.9], [1.45, 3.35], [1.65, 3.05], [-1.35, 1.85]]);
+    D.rect(gg, 1.1, 1.85, 0.14, 1.25);
+  }, { w: 4.0, h: 3.6, res: 56, name: 'grand-piano' });
+
+  const piano = crossCard(pianoPts, {
+    ...base, seed: seed + 5,
+    paint: (P) => {
+      P.gradient('#fdfaf2', '#e8e0cc', 0.5); P.felt(0.65);
+      // Black & white piano keys strip + golden lyre pedal detail!
+      P.layer((gg) => {
+        gg.fillStyle = '#282420';
+        gg.fillRect(-1.7, 1.28, 3.4, 0.32);
+        gg.fillStyle = '#fffdf8';
+        for (let k = 0; k < 12; k++) {
+          gg.fillRect(-1.62 + k * 0.27, 1.3, 0.22, 0.28);
+        }
+        gg.fillStyle = '#282420';
+        for (let k = 0; k < 11; k++) {
+          if (k % 7 === 2 || k % 7 === 6) continue;
+          gg.fillRect(-1.46 + k * 0.27, 1.42, 0.12, 0.16);
+        }
+        gg.fillStyle = C.goldPlaque;
+        gg.fillRect(-0.1, 0.2, 0.2, 0.8);
+      }, '#282420', { lip: 0.7, depth: 0.7 });
+      P.glow((gg) => { gg.fillRect(-1.5, 1.25, 3.0, 0.4); });
+      P.innerShade('#6e6456', { alpha: 0.24, blurPx: 5 });
+    },
+  });
+  piano.position.y = 0.68;
+  g.add(piano);
+
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 4.4, x, z, yaw: -0.25, scale: MS, solid: 2.5, level: true, sight: true });
+  H.lamp(x, 2.0, z + 1.5, 0.95, 9);
+
+  // Cascading Magenta Bougainvillea Flower Waterfall spilling beside the piano!
+  const rnd = P2.rng(seed + 30);
+  const wfPts = P2.roughen(P2.shape.mound(rnd, { w: 4.8, h: 2.9, lobes: 7, depth: 0.18 }), rnd);
+  H.popup(wfPts, (P) => {
+    P.gradient(C.bougainvillea, '#942848', 0.5); P.felt(0.78);
+    P.layer((gg) => {
+      for (let i = 0; i < 20; i++) {
+        const fx = -2.0 + (i % 5) * 1.0 + (P.r() - 0.5) * 0.4;
+        const fy = 0.4 + Math.floor(i / 5) * 0.58;
+        gg.fillStyle = i % 3 === 0 ? '#f6b8ca' : i % 3 === 1 ? C.flameRed : '#fdf0d4';
+        gg.beginPath(); gg.arc(fx, fy, 0.26, 0, Math.PI * 2); gg.fill();
+      }
+    }, '#f6b8ca', { lip: 0.75, depth: 0.75 });
+  }, { x: x + 2.3, z: z - 0.6, yaw: -0.3, scale: MS, solid: 0.85, res: 0.72 });
+  return handle;
+}
+
+// ---- 39. 温泉岛 · 日式枯山水石庭 (Crimson Torii Gate + Zen Moss Rocks + Stone Lantern!) ----
+export function buildZenGarden(H, x, z, seed = 1220) {
+  const base = { paper: H.paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], pxPerUnit: 38, effects: 1 };
+
+  // Crimson Torii Garden Gate (walkable central arch!)
+  const toriiPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -1.65, 0, 0.34, 3.25, 0.05);
+    D.rect(gg, 1.31, 0, 0.34, 3.25, 0.05);
+    D.rect(gg, -2.0, 2.55, 4.0, 0.28, 0.05);
+    D.poly(gg, [[-2.45, 3.35], [2.45, 3.35], [2.2, 3.0], [-2.2, 3.0]]);
+    D.rect(gg, -0.22, 2.75, 0.44, 0.45, 0.04);
+  }, { w: 5.2, h: 3.6, res: 56, name: 'zen-torii' });
+  const torii = makeCard(toriiPts, {
+    ...base, seed,
+    holes: [[[-1.28, 0.08], [1.28, 0.08], [1.28, 2.5], [-1.28, 2.5]]],
+    paint: (P) => {
+      P.gradient('#cc3b2b', '#962418', 0.5); P.felt(0.75);
+      P.layer((gg) => {
+        gg.fillStyle = '#2e2a28';
+        gg.fillRect(-1.68, 0, 0.38, 0.5); gg.fillRect(1.3, 0, 0.38, 0.5);
+        gg.fillRect(-2.45, 3.22, 4.9, 0.16);
+        gg.fillStyle = C.goldPlaque; gg.fillRect(-0.18, 2.8, 0.36, 0.32);
+      }, '#2e2a28', { lip: 0.7, depth: 0.7 });
+      P.innerShade('#48140e', { alpha: 0.3, blurPx: 6 });
+    },
+  });
+  const handle = H.popup(null, null, { node: torii, height: 3.6, x: x + 2.8, z, yaw: Math.PI / 2, scale: MS, level: true });
+
+  // 3 Sculptural Moss-and-Granite Zen Stones standing in the raked white gravel!
+  const zenRockPts = (w, h) => [[-w / 2, 0], [w / 2, 0], [w * 0.38, h * 0.72], [0, h], [-w * 0.42, h * 0.65]];
+  const rockPaint = (P) => {
+    P.gradient('#8c887e', '#5e5a52', 0.5); P.felt(0.85);
+    P.layer((gg) => {
+      gg.fillStyle = '#5e7e4e';
+      gg.fillRect(P.box.x0, P.box.y0, P.box.w, P.box.h * 0.28);
+    }, '#5e7e4e', { lip: 0.65, depth: 0.65 });
+    P.innerShade('#2a2824', { alpha: 0.32, blurPx: 6 });
+  };
+  for (const [ox, oz, w, h] of [[-0.6, -0.4, 2.2, 2.5], [0.8, 0.7, 1.5, 1.4], [-1.5, 0.9, 1.4, 1.2]]) {
+    H.popup(zenRockPts(w, h), rockPaint, { x: x + ox, z: z + oz, cross: 'half', scale: MS, solid: 0.55, res: 0.72 });
+  }
+  H.lamp(x + 2.6, 1.6, z, 0.8, 8);
+  return handle;
+}
+
+// ---- 40. 南京园 · 明城墙与江南贡院牌坊 (Ming Grey City Wall + 贡院 Archway!) ----
+export function buildNanjingGarden(H, x, z, seed = 1240) {
+  const print = H.cardOpts(x, z, 1, null, 0.7);
+  const base = { paper: H.paper, thickness: 0.1, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], ...print };
+  const wallPts = [[-4.2, 0], [4.2, 0], [4.2, 3.6], [3.4, 3.6], [3.4, 3.15], [2.6, 3.15], [2.6, 3.6], [1.7, 3.6], [1.7, 3.15], [-1.7, 3.15], [-1.7, 3.6], [-2.6, 3.6], [-2.6, 3.15], [-3.4, 3.15], [-3.4, 3.6], [-4.2, 3.6]];
+  const arch = [[-1.35, 0.08], [1.35, 0.08], [1.35, 1.8], [0.95, 2.4], [0, 2.62], [-0.95, 2.4], [-1.35, 1.8]];
+  const wall = makeCard(wallPts, {
+    ...base, seed, holes: [arch],
+    paint: (P) => {
+      paintXianGate()(P);
+      P.layer((gg) => {
+        gg.fillStyle = '#fdf4dc'; gg.fillRect(-1.4, 2.8, 2.8, 0.7);
+        gg.strokeStyle = C.royalRed; gg.lineWidth = 0.06; gg.strokeRect(-1.34, 2.86, 2.68, 0.58);
+      }, '#fdf4dc', { lip: 0.6, depth: 0.7 });
+      P.draw((gg) => {
+        gg.save(); gg.translate(0, 3.15); gg.scale(1, -1);
+        gg.fillStyle = '#7c2432'; gg.font = '700 0.34px "Songti SC","Noto Serif SC",Georgia,serif';
+        gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText('江南贡院', 0, 0);
+        gg.restore();
+      });
+    },
+  });
+  const g = new THREE.Group(); g.add(wall); g.name = '南京园贡院牌坊';
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 3.7, x, z, yaw: -0.15, scale: MS, level: true, sight: true });
+  H.walk.solid(x - 3.6 * MS, z, 1.1 * MS); H.walk.solid(x + 3.6 * MS, z, 1.1 * MS);
+  H.lamp(x, 2.0, z + 1.2, 0.9, 8);
+  return handle;
+}
+
+// ---- 41. 济南园 · 大明湖趵突泉亭 (Water-Pavilion + 3 Gushing Paper Springs!) ----
+export function buildJinanSpring(H, x, z, seed = 1260) {
+  const print = H.cardOpts(x, z, 1, null, 0.7);
+  const pav = prismFold(P2.shape.ngon(6, 1.9), {
+    h: 2.4, roof: 'pyramid', roofH: 1.35, center: true, paper: H.paper, seed, print,
+    paints: {
+      wall: paintJiangnanWall({ windows: 2 }),
+      roof: paintSlateRoof({ base: '#3d505e', trim: C.goldPlaque, rows: 4 }),
+    },
+  });
+  pav.name = '趵突泉亭';
+  H.glowing(pav);
+  const handle = H.popup(null, null, { node: pav, height: 4.0, x: x - 1.6, z, scale: MS, solid: 2.0, level: true });
+
+  // Three gushing spring plumes (蓝/白纸艺喷涌泉水!)
+  const jetPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -0.42, 0, 0.84, 0.6, 0.06);
+    D.ell(gg, 0, 1.1, 0.5, 0.62);
+    D.ell(gg, -0.34, 0.78, 0.24, 0.42);
+    D.ell(gg, 0.34, 0.78, 0.24, 0.42);
+  }, { w: 1.6, h: 1.8, res: 56, name: 'spring-jet' });
+  const jetPaint = (P) => {
+    P.gradient('#f4fbfc', '#9cd0da', 0.55); P.felt(0.5);
+    P.layer((gg) => { gg.fillStyle = '#fffef8'; for (let i = 0; i < 5; i++) { gg.beginPath(); gg.arc(P.box.x0 + P.box.w * (0.25 + i * 0.13), P.box.y0 + P.box.h * (0.35 + (i % 2) * 0.3), P.box.w * 0.07, 0, Math.PI * 2); gg.fill(); } }, '#fffef8', { lip: 0.5, depth: 0.5 });
+    P.glow((gg) => { gg.fillRect(P.box.x0 + P.box.w * 0.2, P.box.y0 + P.box.h * 0.3, P.box.w * 0.6, P.box.h * 0.5); });
+  };
+  for (const [ox, oz, sc] of [[0, 0.4, 1.0], [1.5, 1.4, 0.82], [2.8, 0.6, 0.68]]) {
+    const h = H.popup(jetPts, jetPaint, { x: x + ox, z: z + oz, cross: true, scale: sc * MS, solid: 0.5, res: 0.7 });
+    H.glowing(h.group);
+  }
+  H.lamp(x + 1.4, 1.6, z + 0.6, 0.85, 8);
+  return handle;
+}
+
+// ---- 42. 苏州园 · 漏窗月亮门 (White Wall with Walkable Round Moon Door + Taihu Rock!) ----
+export function buildSuzhouGarden(H, x, z, seed = 1280) {
+  const base = { paper: H.paper, thickness: 0.1, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], pxPerUnit: 40, effects: 1 };
+  const wallPts = [[-3.2, 0], [3.2, 0], [3.2, 2.4], [1.85, 2.4], [1.85, 2.75], [-1.85, 2.75], [-1.85, 2.4], [-3.2, 2.4]];
+  const moon = [];
+  for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2; moon.push([Math.cos(a) * 1.45, 1.55 + Math.sin(a) * 1.45]); }
+  const wall = makeCard(wallPts, {
+    ...base, seed, holes: [moon],
+    paint: (P) => {
+      paintJiangnanWall({ windows: 0 })(P);
+      P.layer((gg) => {
+        gg.fillStyle = C.slateTile; gg.fillRect(P.box.x0 - 0.1, P.box.y1 - 0.3, P.box.w + 0.2, 0.3);
+      }, C.slateTile, { lip: 0.6, depth: 0.6 });
+    },
+  });
+  const g = new THREE.Group(); g.add(wall); g.name = '苏州园月亮门';
+  const handle = H.popup(null, null, { node: g, height: 2.8, x, z, yaw: 0.1, scale: MS, level: true });
+  H.walk.solid(x - 2.6 * MS, z, 0.55 * MS); H.walk.solid(x + 2.6 * MS, z, 0.55 * MS);
+
+  // 太湖石 sculpted rock beside the moon door
+  const taihuPts = P2.roughen(P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.ell(gg, 0, 1.0, 0.55, 1.0); D.ell(gg, -0.5, 0.6, 0.4, 0.5); D.ell(gg, 0.5, 0.7, 0.4, 0.55);
+  }, { w: 1.8, h: 2.1, res: 56, name: 'taihu-rock' }), P2.rng(seed + 7), { amp: 0.08 });
+  H.popup(taihuPts, (P) => {
+    P.gradient('#d6d0c0', '#9a9284', 0.5); P.felt(0.85);
+    P.layer((gg) => { gg.fillStyle = '#7a7266'; gg.beginPath(); gg.arc(-0.2, 0.9, 0.16, 0, Math.PI * 2); gg.fill(); }, '#7a7266', { lip: 0.6, depth: 0.6 });
+  }, { x: x + 2.4, z: z - 0.4, cross: 'half', scale: MS, solid: 0.55, res: 0.72 });
+  return handle;
+}
+
+// ---- 43. 上海园 · 石库门里弄 (Red-Brick Shikumen Lane Gate!) ----
+export function buildShanghaiShikumen(H, x, z, seed = 1300) {
+  const print = H.cardOpts(x, z, 1, null, 0.72);
+  const g = boxFold({
+    w: 5.2, d: 3.2, wallH: 3.2, roofH: 1.5, overhang: 0.4, paper: H.paper, seed, print,
+    paints: {
+      front: (P) => {
+        paintJiagengFacade({ arches: 3, hasDoor: true })(P);
+        P.layer((gg) => {
+          gg.fillStyle = '#fdf4dc'; gg.fillRect(-1.4, P.box.y1 - P.box.h * 0.34, 2.8, 0.66);
+          gg.strokeStyle = '#4a4a4a'; gg.lineWidth = 0.06; gg.strokeRect(-1.34, P.box.y1 - P.box.h * 0.28, 2.68, 0.54);
+        }, '#fdf4dc', { lip: 0.6, depth: 0.7 });
+        P.draw((gg) => {
+          gg.save(); gg.translate(0, P.box.y1 - P.box.h * 0.01); gg.scale(1, -1);
+          gg.fillStyle = '#4a4a4a'; gg.font = '700 0.34px "Songti SC","Noto Serif SC",Georgia,serif';
+          gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText('石库门', 0, 0); gg.restore();
+        });
+      },
+      gable: paintJiagengFacade({ arches: 1, hasDoor: false }),
+      roof: paintGlazeRoof({ base: C.slateTile, ridge: '#fdf4dc', rows: 5 }),
+    },
+  });
+  g.name = '上海园石库门';
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 5.0, x, z, yaw: 0.2, scale: MS, level: true, sight: true });
+  H.walk.solid(x, z - 1.3 * MS, 2.4 * MS);
+  H.lamp(x, 2.0, z + 1.2, 0.9, 8);
+  return handle;
+}
+
+// ---- 44. 青岛园 · 欧式红顶八大关小屋 (German Red-Roof Yellow-Wall Villa!) ----
+export function buildQingdaoVilla(H, x, z, seed = 1320) {
+  const print = H.cardOpts(x, z, 1, null, 0.72);
+  const g = boxFold({
+    w: 5.4, d: 3.4, wallH: 2.8, roofH: 2.0, overhang: 0.55, paper: H.paper, seed, print,
+    paints: {
+      front: (P) => {
+        P.gradient('#f0e3c0', '#d8c498', 0.5); P.felt(0.8);
+        P.layer((gg) => { gg.fillStyle = C.whiteGranite; gg.fillRect(P.box.x0 - 0.1, P.box.y0, P.box.w + 0.2, P.box.h * 0.24); }, C.whiteGranite, { lip: 0.7, depth: 0.7 });
+        for (let i = 0; i < 3; i++) {
+          const wx = P.box.x0 + P.box.w * (0.1 + i * 0.3);
+          const wy = P.box.y0 + P.box.h * 0.3;
+          const ww = P.box.w * 0.2, wh = P.box.h * 0.42;
+          P.layer((gg) => { gg.fillStyle = C.whiteGranite; gg.fillRect(wx, wy, ww, wh); }, C.whiteGranite, { lip: 0.6, depth: 0.6 });
+          P.layer((gg) => {
+            gg.fillStyle = C.windowGlow;
+            gg.fillRect(wx + ww * 0.14, wy + wh * 0.14, ww * 0.72, wh * 0.66);
+            gg.fillStyle = C.whiteGranite;
+            gg.fillRect(wx + ww * 0.46, wy, ww * 0.08, wh);
+            gg.fillRect(wx, wy + wh * 0.46, ww, wh * 0.08);
+          }, C.windowGlow, { lip: 0.4, depth: 0.4 });
+          P.glow((gg) => { gg.fillRect(wx + ww * 0.08, wy + wh * 0.08, ww * 0.84, wh * 0.82); });
+        }
+      },
+      gable: paintGraniteStone({ accent: '#d8c498', courses: 4 }),
+      roof: paintGlazeRoof({ base: '#c24732', ridge: C.whiteGranite, rows: 6 }),
+    },
+  });
+  g.name = '青岛园红顶小屋';
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 5.0, x, z, yaw: -0.25, scale: MS, level: true, sight: true });
+  H.walk.solid(x, z - 1.3 * MS, 2.5 * MS);
+  H.lamp(x, 2.0, z + 1.2, 0.85, 8);
+  return handle;
+}
+
+// ---- 45. 大连/哈尔滨园 · 俄式彩色洋葱顶亭 (Russian Onion-Dome Pavilion!) ----
+export function buildHarbinOnionDome(H, x, z, seed = 1340) {
+  const print = H.cardOpts(x, z, 1, null, 0.68);
+  const drum = prismFold(P2.shape.ngon(8, 1.5), {
+    h: 2.2, roof: 'none', center: true, paper: H.paper, seed, print,
+    paints: { wall: paintOnionDome({ base: '#3f7f9c', trim: '#f0d488', band: '#d45a38' }) },
+  });
+  const g = new THREE.Group(); g.add(drum); g.name = '哈尔滨园洋葱顶亭';
+
+  // Colourful onion dome crown (turquoise bulb with gold spire!)
+  const onionPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.ell(gg, 0, 0.55, 0.85, 0.85);
+    D.poly(gg, [[-0.28, 1.15], [0.28, 1.15], [0, 2.05]]);
+    D.ell(gg, 0, 2.2, 0.18, 0.2);
+  }, { w: 2.2, h: 2.5, res: 56, name: 'onion-dome' });
+  const onion = crossCard(onionPts, {
+    paper: H.paper, thickness: 0.07, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'],
+    seed: seed + 5, pxPerUnit: 36, effects: 1,
+    paint: paintOnionDome({ base: '#3f9c8c', trim: '#f0d488', band: '#d45a38' }),
+  });
+  onion.position.y = 2.15;
+  g.add(onion);
+
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 4.8, x, z, scale: MS, solid: 1.7, level: true, sight: true });
+  H.lamp(x, 2.4, z + 1.2, 0.85, 8);
+  return handle;
+}
+
+// ---- 46. 重庆园 · 吊脚楼与山城石梯 (Open Stilt-House on Posts + Stone Steps!) ----
+export function buildChongqingStilt(H, x, z, seed = 1360) {
+  const print = H.cardOpts(x, z, 1, null, 0.66);
+  const postsPts = [
+    [-1.5, 0], [-1.05, 0], [-1.05, 2.1], [-0.5, 2.1], [-0.5, 0], [0.5, 0], [0.5, 2.1], [1.05, 2.1], [1.05, 0], [1.5, 0], [1.5, 2.3], [-1.5, 2.3],
+  ];
+  const deck = platform({
+    w: 3.4, d: 2.4, h: 2.3, paper: H.paper, seed, print,
+    facePts: postsPts, supportPts: postsPts.map(([px, py]) => [px, py - 2.3]),
+    paints: {
+      face: paintPlanks({ color: C.cedarDark, count: 3 }),
+      support: paintPlanks({ color: C.cedarDark, count: 3 }),
+      deck: paintPlanks({ color: C.cedarWood, count: 6 }),
+    },
+  });
+  const house = boxFold({
+    w: 2.9, d: 2.0, wallH: 2.0, roofH: 1.3, overhang: 0.45, paper: H.paper, seed: seed + 10, print,
+    paints: {
+      front: paintTangBathhouse(), gable: paintTangBathhouse(),
+      roof: paintSlateRoof({ base: '#4a443c', trim: C.goldPlaque, rows: 4 }),
+    },
+  });
+  deck.userData.deck.add(house);
+  deck.name = '重庆园吊脚楼';
+  H.glowing(deck);
+  const handle = H.popup(null, null, { node: deck, height: 4.8, x, z, yaw: 0.15, level: true, sight: true });
+  H.walk.add(deck);
+  H.lamp(x, 2.2, z + 1.4, 0.85, 8);
+  return handle;
+}
+
+// ---- 47. 广州园 · 五羊雕塑 (Five-Goats Stone Sculpture on Granite Base!) ----
+export function buildGuangzhouFiveGoats(H, x, z, seed = 1380) {
+  const g = new THREE.Group(); g.name = '广州园五羊雕塑';
+  const print = H.cardOpts(x, z, 1, null, 0.72);
+  const plinth = prismFold(P2.shape.ngon(8, 1.9), {
+    h: 1.0, roof: 'flat', center: true, paper: H.paper, seed, print,
+    paints: { wall: paintGraniteStone({ accent: C.goldPlaque, trimGold: true, courses: 2 }), roof: paintPlanks({ color: C.whiteGranite, count: 4 }) },
+  });
+  g.add(plinth);
+  const goatPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -0.55, 0, 0.2, 0.7); D.rect(gg, 0.35, 0, 0.2, 0.7);
+    D.ell(gg, 0, 0.95, 0.85, 0.4);
+    D.ell(gg, 0.55, 1.3, 0.32, 0.3);
+    D.poly(gg, [[0.42, 1.55], [0.34, 1.9], [0.6, 1.75], [0.52, 1.5]]);
+    D.rect(gg, 0.6, 1.55, 0.2, 0.1, 0.04);
+  }, { w: 1.8, h: 2.0, res: 56, name: 'five-goats' });
+  const goats = [[0, 0, 1.25], [-0.8, -0.6, 0.9], [0.9, -0.5, 0.82]];
+  for (const [gx, gz, sc] of goats) {
+    const c = crossCard(goatPts, {
+      paper: H.paper, thickness: 0.07, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'],
+      seed: seed + (gx > 0 ? 4 : 3), pxPerUnit: 36, effects: 1, paint: paintGoat(),
+    });
+    c.position.set(gx, 0.95, gz);
+    g.add(c);
+  }
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 3.0, x, z, scale: MS, solid: 2.0, level: true, sight: true });
+  H.lamp(x, 1.8, z + 1.2, 0.85, 8);
+  return handle;
+}
+
+// ---- 48. 海洋岛 · 网红落日秋千与相框 (Sunset Swing + Photo Frame over Xinglin Bay!) ----
+export function buildSunsetSwing(H, x, z, seed = 1400) {
+  const base = { paper: H.paper, thickness: 0.07, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'], pxPerUnit: 36, effects: 1 };
+  // A-frame swing with gently swaying seat!
+  const framePts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -1.7, 0, 0.26, 2.9, 0.05);
+    D.rect(gg, 1.44, 0, 0.26, 2.9, 0.05);
+    D.rect(gg, -1.85, 2.7, 3.7, 0.28, 0.06);
+  }, { w: 4.0, h: 3.2, res: 56, name: 'sunset-swing-frame' });
+  const g = new THREE.Group();
+  g.add(makeCard(framePts, { ...base, seed, holes: [[[-1.4, 0.08], [1.4, 0.08], [1.4, 2.6], [-1.4, 2.6]]], paint: (P) => { P.gradient(C.cedarWood, C.cedarDark, 0.5); P.felt(0.75); } }));
+  const seatPiv = new THREE.Group(); seatPiv.position.set(0, 2.7, 0.06);
+  seatPiv.add(makeCard([[-0.5, -2.1], [0.5, -2.1], [0.5, -1.88], [-0.5, -1.88]], { ...base, seed: seed + 3, folds: [], paint: (P) => { P.gradient(C.marigold, '#c98428', 0.5); P.felt(0.7); } }));
+  g.add(seatPiv);
+  H.popup(null, null, { node: g, height: 3.3, x, z, yaw: -0.2, scale: MS, solid: 0.9, level: true });
+  H.onStep((t) => { seatPiv.rotation.x = Math.sin(t * 1.9) * 0.22; });
+
+  // Oversized wooden photo frame facing the bay!
+  const frame2 = makeCard([[-2.2, 0], [2.2, 0], [2.2, 3.4], [1.6, 3.4], [1.6, 2.6], [-1.6, 2.6], [-1.6, 3.4], [-2.2, 3.4]], {
+    ...base, seed: seed + 6, holes: [[[-1.55, 0.08], [1.55, 0.08], [1.55, 2.5], [-1.55, 2.5]]],
+    paint: (P) => { P.gradient('#fdf6e6', '#e6d7b8', 0.5); P.felt(0.75); P.layer((gg) => { gg.fillStyle = C.bougainvillea; gg.fillRect(-1.0, 3.2, 2.0, 0.24); }, C.bougainvillea, { lip: 0.6, depth: 0.6 }); },
+  });
+  H.popup(null, null, { node: frame2, height: 3.5, x: x + 2.4, z: z - 0.8, yaw: -0.25, scale: MS, level: true });
+  return g;
+}
+
+// ---- 49. D岛 · 红树林生态科普栈道 (Mangrove Boardwalk + Red Mangrove Cypress!) ----
+export function buildMangroveBoardwalk(H, x, z, seed = 1420) {
+  const print = H.cardOpts(x, z, 1, null, 0.64);
+  const deck = platform({
+    w: 2.2, d: 7.0, h: 0.5, paper: H.paper, seed, print,
+    paints: { face: paintPlanks({ color: C.cedarDark, count: 2 }), support: paintPlanks({ color: C.cedarDark, count: 2 }), deck: paintPlanks({ color: C.cedarWood, count: 10 }) },
+  });
+  deck.name = '红树林科普栈道';
+  const handle = H.popup(null, null, { node: deck, height: 1.2, x, z, yaw: 0.35, level: true, sight: true });
+  H.walk.add(deck);
+
+  // Red mangrove cypress trees flanking the boardwalk!
+  const rnd = P2.rng(seed + 9);
+  const mgPts = shapeCypress(rnd, { w: 3.6, h: 6.8 });
+  const mgMat = H.printed(mgPts, paintCypress({ leaf: '#7a3c28', accent: '#a85a34' }), { res: 0.68, cross: true });
+  for (const [ox, oz, sc] of [[-2.4, -1.8, 1.0], [2.5, -0.5, 0.9], [-2.8, 1.6, 0.88], [2.7, 2.6, 0.94], [-2.2, 3.4, 0.82]]) {
+    H.popup(mgPts, null, { materials: mgMat, x: x + ox, z: z + oz, cross: true, scale: sc * MS, solid: 0.4, sway: 0.55 });
+  }
+  return handle;
+}
+
+// ---- 50. 教育岛 · 状元游街雕塑 (Zhongyuan Scholar on Galloping Horse Monument!) ----
+export function buildScholarParade(H, x, z, seed = 1440) {
+  const print = H.cardOpts(x, z, 1, null, 0.72);
+  const plinth = prismFold(P2.shape.ngon(8, 2.0), {
+    h: 1.0, roof: 'flat', center: true, paper: H.paper, seed, print,
+    paints: { wall: paintGraniteStone({ accent: C.goldPlaque, trimGold: true, courses: 2 }), roof: paintPlanks({ color: C.whiteGranite, count: 4 }) },
+  });
+  const g = new THREE.Group(); g.add(plinth); g.name = '状元游街雕塑';
+
+  const horsePts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -1.0, 0, 0.28, 1.1); D.rect(gg, 0.72, 0, 0.28, 1.1);
+    D.ell(gg, 0, 1.35, 1.2, 0.5);
+    D.poly(gg, [[-1.15, 1.7], [-0.75, 1.7], [-0.85, 1.15], [-1.15, 1.15]]);
+    D.poly(gg, [[-1.05, 1.75], [-0.95, 1.75], [-0.95, 1.4], [-1.05, 1.4]]);
+    D.ell(gg, -0.95, 1.15, 0.28, 0.22);
+    D.poly(gg, [[-0.95, 1.05], [-1.05, 1.6], [-0.82, 1.55]]);
+    // Rider
+    D.poly(gg, [[-0.55, 1.8], [0.1, 1.8], [0.0, 2.7], [-0.5, 2.7]]);
+    D.ell(gg, -0.28, 2.9, 0.26, 0.28);
+  }, { w: 2.6, h: 3.3, res: 56, name: 'scholar-horse' });
+
+  const sculpt = crossCard(horsePts, {
+    paper: H.paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', folds: ['bottom'],
+    seed: seed + 5, pxPerUnit: 36, effects: 1, paint: paintHorseRider({ coat: '#7c3022', horse: '#8a8278' }),
+  });
+  sculpt.position.y = 0.95;
+  g.add(sculpt);
+
+  H.glowing(g);
+  const handle = H.popup(null, null, { node: g, height: 4.4, x, z, yaw: -0.15, scale: MS, solid: 2.1, level: true, sight: true });
+  H.lamp(x, 2.2, z + 1.2, 0.9, 8);
+  return handle;
+}
+
 
 

@@ -123,6 +123,9 @@ export const WEATHER_ORDER = [
   { id: 'gust',  label: '漫天飘落' },
   { id: 'mist',  label: '杏林海雾' },
   { id: 'rain',  label: '海湾细雨' },
+  { id: 'storm', label: '倾盆暴雨' },
+  { id: 'snow',  label: '厦门初雪' },
+  { id: 'hail',  label: '噼啪冰雹' },
 ];
 
 // ---- 3. Real 6-Island Archipelago (from park.json at 1:12.5, NO undeveloped East Peninsula) ----
@@ -159,6 +162,13 @@ export const JIANGNAN_POND = {
   poly: organicPoly(24.8, 34.0, 4.6, 3.5, { lobes: 5, amp: 0.1, phase: 1.2, n: 32 }),
 };
 
+// Hangzhou Three-Pools Pond (杭州园 · 三潭印月池) just north of 江南园区!
+export const HANGZHOU_POND = {
+  cx: 22.8,
+  cz: 25.5,
+  poly: organicPoly(22.8, 25.5, 3.4, 2.8, { lobes: 4, amp: 0.09, phase: 0.5, n: 28 }),
+};
+
 export function pointInPoly(x, z, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -170,6 +180,7 @@ export function pointInPoly(x, z, poly) {
 
 export function inSwanLake(x, z) { return pointInPoly(x, z, SWAN_LAKE.poly); }
 export function inJiangnanPond(x, z) { return pointInPoly(x, z, JIANGNAN_POND.poly); }
+export function inHangzhouPond(x, z) { return pointInPoly(x, z, HANGZHOU_POND.poly); }
 
 export function onWalkableIsland(x, z) {
   for (const isl of ISLANDS) {
@@ -195,6 +206,8 @@ export const BRIDGES = [
   { id: 'swan-bridge', name: '天鹅湖景桥', sub: '天鹅湖口跨水景桥',           x: 6.55,  z: 63.35, span: 6.2,  width: 2.0, yaw: 1.054,        style: 'wood' },
   // Delicate Jiangnan Water-Town footbridge arching over 江南荷塘!
   { id: 'jn-bridge',   name: '江南小桥',   sub: '小桥流水人家',               x: 24.8,  z: 34.0,  span: 9.8,  width: 1.8, yaw: Math.PI / 2,  style: 'wood' },
+  // 敏悟桥 · 九曲拱桥 crossing 杭州园三潭印月池!
+  { id: 'minwu',       name: '敏悟桥',     sub: '九曲拱桥 · 三潭印月',       x: 22.8,  z: 25.5,  span: 9.0,  width: 2.0, yaw: Math.PI / 2,  style: 'granite' },
 ];
 
 // Moon Viewing Jetty extends STRAIGHT along AXIS_ROT from Education Island shore toward 海上月光环!
@@ -271,6 +284,11 @@ export const LANDMARKS = [
     desc: '嘉庚风格红砖拱廊与双曲燕尾橘瓦主展览馆雄踞主展岛东侧主景区。',
   },
   {
+    id: 'xiamen-piano', name: '厦门园 · 钢琴花瀑广场', island: '主展岛', stamp: '钢琴',
+    x: 35.5, z: 66.5, visitX: 32.0, visitZ: 66.5, postX: 32.4, postZ: 69.2, radius: 6.0,
+    desc: '白色立体折纸三角钢琴配漫溢三角梅花瀑，奏响鹭岛浪漫琴韵。',
+  },
+  {
     id: 'fountain', name: '音乐喷泉广场', island: '主展岛', stamp: '喷泉',
     x: fpX, z: fpZ, visitX: 22.8, visitZ: 59.5, postX: 24.4, postZ: 55.6, radius: 5.6,
     desc: '坐落于园博直线中轴正中的花岗岩音乐喷泉广场，层叠纸艺水柱随风轻舞。',
@@ -289,6 +307,16 @@ export const LANDMARKS = [
     id: 'jiangnan', name: '江南园区 · 小桥流水人家', island: '主展岛', stamp: '江南',
     x: 28.5, z: 34.0, visitX: 19.2, visitZ: 34.0, postX: 19.6, postZ: 38.2, radius: 6.2,
     desc: '粉墙黛瓦马头墙民居错落临水，垂柳拂岸、小桥跨池、乌篷船静泊荷塘。',
+  },
+  {
+    id: 'hangzhou-pools', name: '杭州园 · 三潭印月', island: '主展岛', stamp: '西湖',
+    x: 22.8, z: 25.5, visitX: 18.6, visitZ: 25.8, postX: 19.2, postZ: 28.4, radius: 5.8,
+    desc: '碧池中三座葫芦形纸艺小石塔鼎足而立，暮夜塔孔透出柔和月光。',
+  },
+  {
+    id: 'beijing-temple', name: '北京园 · 三重蓝瓦圆殿', island: '主展岛', stamp: '京华',
+    x: 16.8, z: 19.5, visitX: 13.4, visitZ: 20.5, postX: 14.0, postZ: 23.0, radius: 6.0,
+    desc: '全园独一无二的宝蓝琉璃瓦三重攒尖圆殿，尽显京城皇家建筑气度。',
   },
   {
     id: 'lingnan', name: '岭南园 · 东码头', island: '主展岛', stamp: '岭南',
@@ -325,7 +353,68 @@ export const LANDMARKS = [
     x: 1.5, z: 12.0, visitX: 5.6, visitZ: 13.8, postX: 5.2, postZ: 15.8, radius: 5.8,
     desc: '八角红砖风车随海风缓缓转动，坐镇主展岛中轴左侧西北花海。',
   },
-  // ---- 空明桥 & 温泉岛 (2处) ----
+  {
+    id: 'french-arch', name: '法国园 · 凯旋门花坛', island: '主展岛', stamp: '法兰',
+    x: -2.5, z: 17.8, visitX: 0.5, visitZ: 19.8, postX: -0.2, postZ: 21.4, radius: 5.8,
+    desc: '奶油白浮雕凯旋拱门搭配对称法式修剪花坛，与风车共绘国际园风情。',
+  },
+  {
+    id: 'british-booth', name: '英国园 · 红电话亭玫瑰廊', island: '主展岛', stamp: '英伦',
+    x: 4.0, z: 19.2, visitX: 6.6, visitZ: 20.5, postX: 6.8, postZ: 17.8, radius: 5.6,
+    desc: '鲜红英伦经典电话亭与盛放粉白玫瑰的白色拱廊，文艺气息十足。',
+  },
+  // ---- 主展岛 · 十大名园续 (南京园/苏州园/济南园/上海园/青岛园/哈尔滨园/重庆园/广州园 + 游船码头 + 敏悟桥!) ----
+  {
+    id: 'nanjing-garden', name: '南京园 · 江南贡院牌坊', island: '主展岛', stamp: '金陵',
+    x: 10.5, z: 31.0, visitX: 8.0, visitZ: 31.0, postX: 8.4, postZ: 33.8, radius: 5.8,
+    desc: '青灰明城墙配朱漆贡院牌坊，沿中轴西侧再现金陵秦淮书香。',
+  },
+  {
+    id: 'suzhou-garden', name: '苏州园 · 漏窗月亮门', island: '主展岛', stamp: '苏园',
+    x: 26.0, z: 21.0, visitX: 29.6, visitZ: 21.0, postX: 27.6, postZ: 24.2, radius: 5.8,
+    desc: '粉墙中央一扇可穿行的圆形月亮门，旁立嶙峋太湖石，尽显江南园林漏景之美。',
+  },
+  {
+    id: 'jinan-spring', name: '济南园 · 大明湖趵突泉亭', island: '主展岛', stamp: '泉城',
+    x: 11.8, z: 9.5, visitX: 8.4, visitZ: 10.5, postX: 9.0, postZ: 13.2, radius: 5.8,
+    desc: '泉畔灰瓦石亭旁三股纸艺清泉喷涌而出，重现大明湖趵突胜景。',
+  },
+  {
+    id: 'shanghai-shikumen', name: '上海园 · 石库门里弄', island: '主展岛', stamp: '沪弄',
+    x: 42.8, z: 48.0, visitX: 39.6, visitZ: 48.0, postX: 40.2, postZ: 50.6, radius: 5.8,
+    desc: '红砖青瓦配雕花石库门门头，再现老上海里弄弄堂风情。',
+  },
+  {
+    id: 'qingdao-villa', name: '青岛园 · 红顶八大关小屋', island: '主展岛', stamp: '青礁',
+    x: 40.5, z: 33.5, visitX: 36.8, visitZ: 33.5, postX: 37.4, postZ: 36.2, radius: 5.8,
+    desc: '德式黄墙配红瓦尖顶的八大关欧风小屋，掩映于海风绿荫之中。',
+  },
+  {
+    id: 'harbin-onion', name: '哈尔滨园 · 俄式洋葱顶亭', island: '主展岛', stamp: '冰城',
+    x: 8.5, z: 6.5, visitX: 6.4, visitZ: 8.8, postX: 6.0, postZ: 4.0, radius: 5.6,
+    desc: '彩色螺饰洋葱头穹顶小亭，为四季如春的园博苑添一抹北国异域风。',
+  },
+  {
+    id: 'chongqing-stilt', name: '重庆园 · 吊脚楼山城石梯', island: '主展岛', stamp: '山城',
+    x: 2.0, z: 21.5, visitX: -0.2, visitZ: 21.5, postX: -0.8, postZ: 24.2, radius: 5.8,
+    desc: '依坡凌空的木质吊脚楼立于木桩之上，错落层叠尽显山城风貌。',
+  },
+  {
+    id: 'guangzhou-rams', name: '广州园 · 五羊雕塑', island: '主展岛', stamp: '羊城',
+    x: 36.5, z: 37.5, visitX: 33.0, visitZ: 37.5, postX: 33.6, postZ: 40.2, radius: 5.8,
+    desc: '花岗岩基座上的五羊剪纸石雕，口衔稻穗寓意五谷丰登。',
+  },
+  {
+    id: 'cruise-pier', name: '园博苑 · 杏林湾游船码头', island: '主展岛', stamp: '画舫',
+    x: 43.5, z: 54.0, visitX: 41.0, visitZ: 56.0, postX: 40.2, postZ: 51.8, radius: 6.0,
+    desc: '临湾木廊悬水码头停泊古风雕花大画舫，可登船饱览杏林湾六岛风光。',
+  },
+  {
+    id: 'minwu-bridge', name: '敏悟桥（九曲拱桥）', island: '主展岛', stamp: '敏悟',
+    x: 22.8, z: 25.5, visitX: 20.2, visitZ: 25.5, postX: 20.6, postZ: 28.6, radius: 5.8,
+    desc: '典雅多拱石桥横跨三潭印月碧池，曲折有致如一条玉带漂浮水面。',
+  },
+  // ---- 空明桥 & 温泉岛 (3处) ----
   {
     id: 'cypress-shore', name: '空明桥 · 网红落羽杉林', island: '温泉岛', stamp: '红杉',
     x: 12.2, z: -3.5, visitX: 8.2, visitZ: -1.5, postX: 9.8, postZ: -0.5, radius: 6.2,
@@ -336,7 +425,12 @@ export const LANDMARKS = [
     x: -14.5, z: -12.5, visitX: -9.0, visitZ: -12.0, postX: -10.4, postZ: -15.4, radius: 6.4,
     desc: '沿中轴跨过空明桥即抵温泉岛，西侧唐风汤屋旁露天热泉纸烟袅袅。',
   },
-  // ---- 闽台岛 (3处) ----
+  {
+    id: 'zen-garden', name: '温泉岛 · 枯山水石庭', island: '温泉岛', stamp: '禅庭',
+    x: -23.5, z: -1.5, visitX: -19.2, visitZ: -1.5, postX: -19.6, postZ: 1.5, radius: 6.0,
+    desc: '白砂同心涟漪纹间错落苔石、石灯笼与朱红鸟居门，禅意清幽。',
+  },
+  // ---- 闽台岛 (4处) ----
   {
     id: 'xinglin', name: '闽台岛 · 杏林阁', island: '闽台岛', stamp: '杏林',
     x: 5.5, z: -39.5, visitX: 1.2, visitZ: -38.5, postX: 1.8, postZ: -35.8, radius: 7.4,
@@ -348,15 +442,30 @@ export const LANDMARKS = [
     desc: '出砖入石与高翘燕尾脊的红砖古厝聚落，院前盛放火红凤凰木。',
   },
   {
+    id: 'fujian-tulou', name: '闽台岛 · 福建圆形土楼', island: '闽台岛', stamp: '土楼',
+    x: 13.5, z: -43.5, visitX: 10.0, visitZ: -41.5, postX: 10.6, postZ: -44.8, radius: 6.0,
+    desc: '环形夯土黄墙配黛瓦圆顶的经典福建土楼微缩围屋，独具闽西风韵。',
+  },
+  {
     id: 'taiwan-garden', name: '台湾园 · 日月潭宝岛亭', island: '闽台岛', stamp: '宝岛',
     x: -8.5, z: -36.5, visitX: -5.2, visitZ: -36.5, postX: -5.8, postZ: -33.8, radius: 5.8,
     desc: '坐落闽台岛西侧的朱红八角观湖亭与图腾彩门，与闽南古厝隔阁相望。',
   },
-  // ---- 海洋岛 (2处) ----
+  // ---- 海洋岛 (3处) ----
   {
     id: 'ocean-flowers', name: '海洋岛 · 四季花海', island: '海洋岛', stamp: '花海',
     x: 22.5, z: -81.5, visitX: 21.0, visitZ: -74.5, postX: 18.2, postZ: -73.0, radius: 6.8,
     desc: '五层剪纸花丘铺满珊瑚红、金盏黄与薰衣草紫，山巅立着白色观海亭。',
+  },
+  {
+    id: 'ocean-lighthouse', name: '海洋岛 · 红白海滨灯塔', island: '海洋岛', stamp: '灯塔',
+    x: 17.5, z: -88.5, visitX: 17.5, visitZ: -84.0, postX: 14.8, postZ: -86.2, radius: 6.2,
+    desc: '矗立海洋岛北岸高点的红白条纹灯塔，夜晚塔顶暖光守望杏林湾。',
+  },
+  {
+    id: 'sunset-swing', name: '海洋岛 · 落日秋千相框', island: '海洋岛', stamp: '落日',
+    x: 39.5, z: -72.0, visitX: 37.6, visitZ: -70.0, postX: 36.6, postZ: -67.6, radius: 5.8,
+    desc: '临海木质秋千轻轻摇晃，旁立巨型木框取景窗，面朝杏林湾定格夕阳。',
   },
   {
     id: 'ocean-beach', name: '海洋岛 · 滨海金色沙滩', island: '海洋岛', stamp: '沙滩',
@@ -373,6 +482,11 @@ export const LANDMARKS = [
     id: 'edu-square', name: '教育岛 · 圣贤广场与名校牌坊', island: '中华教育岛', stamp: '圣贤',
     x: -18.5, z: -51.0, visitX: -18.5, visitZ: -55.2, postX: -16.2, postZ: -49.5, radius: 6.0,
     desc: '中华教育岛中轴牌坊与先贤纸艺雕像群，古柏苍翠、书香盎然。',
+  },
+  {
+    id: 'scholar-parade', name: '教育岛 · 状元游街雕塑', island: '中华教育岛', stamp: '状元',
+    x: -14.5, z: -46.5, visitX: -14.5, visitZ: -49.8, postX: -11.8, postZ: -48.4, radius: 5.8,
+    desc: '高头骏马上的红袍状元纸艺雕塑，手持金牌游街报喜，喜气洋洋。',
   },
   {
     id: 'hk-bauhinia', name: '香港园 · 紫荆花雕塑广场', island: '中华教育岛', stamp: '香港',
@@ -399,6 +513,11 @@ export const LANDMARKS = [
     id: 'wetland', name: 'D岛 · 生态湿地观鸟亭', island: 'D岛 · 生态湿地', stamp: '湿地',
     x: -90.5, z: -63.0, visitX: -85.0, visitZ: -62.5, postX: -85.6, postZ: -59.5, radius: 6.8,
     desc: '跨越湿地木栈桥即入芦苇与落羽杉环绕的生态秘境，群鹭翩飞观鸟亭畔。',
+  },
+  {
+    id: 'mangrove-walk', name: 'D岛 · 红树林科普栈道', island: 'D岛 · 生态湿地', stamp: '红树',
+    x: -90.0, z: -68.0, visitX: -88.4, visitZ: -66.0, postX: -87.0, postZ: -63.8, radius: 5.8,
+    desc: '滩涂红树林间的悬空木栈道蜿蜒向海，招潮蟹弹涂鱼在树影下穿梭。',
   },
 ];
 

@@ -138,7 +138,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   const ASPECT = (() => { const p = pair(Q.get('aspect') ?? aspect, /^([\d.]+)\s*[:x/]\s*([\d.]+)$/i); return p ? p[0] / p[1] : typeof aspect === 'number' ? aspect : null; })();
   function frameBox() {   // drawing size (CSS px; times pr = device px), its size on screen (cw x ch) and pixel ratio
     if (SIZE) { const k = Math.min(1, innerWidth / SIZE[0], innerHeight / SIZE[1]); return { w: SIZE[0], h: SIZE[1], cw: SIZE[0] * k, ch: SIZE[1] * k, pr: SS }; }
-    const maxLivePr = HQ ? 2 : 1.15;                  // keep Retina displays cool & quiet by default (?hq unlocks 2x)
+    const maxLivePr = HQ ? 2 : 1.0;                   // crisp 1x MSAA2 keeps Retina laptops silent & cool (?hq unlocks 2x)
     const pr = Math.min(3, Math.min(devicePixelRatio, maxLivePr) * SS);
     if (ASPECT) { const cw = Math.min(innerWidth, innerHeight * ASPECT), ch = cw / ASPECT; return { w: Math.round(cw), h: Math.round(ch), cw, ch, pr }; }
     return { w: innerWidth, h: innerHeight, cw: innerWidth, ch: innerHeight, pr };
@@ -874,6 +874,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     function step(dt) {
       time += dt;
       for (const h of hinges) {
+        if (!h.group.visible) continue;               // skip off-screen culled pieces (massive CPU/GPU win!)
         h.update(dt);
         h.sway = h.swayAmp ? windSway(time, h.x, h.z, { amp: 1.6 * h.swayAmp, heroHeight }) : 0; // about the fold line
       }
@@ -960,9 +961,9 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     let last = performance.now(), auto = true, lastDraw = 0;
     renderer.setAnimationLoop((now) => {
       if (!auto || document.hidden) { last = now; return; }
-      // Eco frame pacing: ~36 fps while moving/opening/interacting, ~20 fps when calm & idle (keeps laptop fans silent!)
+      // Ultra-quiet eco frame pacing: ~30 fps while moving/opening/interacting, ~15 fps when calm & idle
       const active = keys.size > 0 || !!steering || !!drag || flying || !!H.cameraController || time <= shadowDirtyUntil;
-      const minGap = active ? 26 : 48;
+      const minGap = active ? 33 : 66;
       if (now - lastDraw < minGap) return;
       lastDraw = now;
       step(Math.min(0.05, Math.max(0, (now - last) / 1000)));
@@ -1069,6 +1070,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       /** steer(x, z): walk him that way (a direction on the page, any length; null stops) through the same
        *  acceleration, turning and blockers as the keys: capture.py's route= clips steer him along waypoints. */
       steer: (x, z) => { steering = x == null || (!x && !z) ? null : [x / Math.hypot(x, z), z / Math.hypot(x, z)]; },
+      /** face(x, z): turn the hero to face a world direction (x, z) right now (演示/拍摄用). */
+      face: (x, z) => { if (!hero) return; const l = Math.hypot(x, z) || 1; heading = Math.atan2(x / l, z / l); pose(0); },
       place: (x, z) => { if (!hero) return null; const s = walk.surface(x, z); if (!s) return null; heroPos.set(x, s.y, z); sync(); moved = true; follow(true); focusBlend = 1; assistOff(); updateAssist(0, true); shadowAt.copy(target); fitShadow(lights, shadowAt); renderer.shadowMap.needsUpdate = true; return s.y; },
       walkPath, walkMap, look, spots, buildMs, frame, clips, hasHero: !!hero, ready: true, // ready: the build is synchronous; frame: the output frame and its lens; clips(): the hero's cards that cut into each other
       /** Can the lens see him? rays (of 3: thigh, chest, hat) a large piece blocks from the plain view and from the

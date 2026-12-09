@@ -1,34 +1,35 @@
-// 纸艺园博苑 — 黄未宝 (Huang Weibao) 3D Multi-Card Paper Doll Model
-// Built strictly as layered frontal + profile T-cards (no card ever cuts into another, standing or striding:
-// verified by __papercraft.clips()). Costume faithfully reflects yuanboyuan/src/player.js:
-// chestnut short hair, rosy smiling face, powder-blue knit sweater with striped shirt collar & sleeves + chest doodle,
-// dark navy plaid-cuffed trousers, blue-white sneakers, and a little cream-and-coral park explorer satchel on his back.
+// 纸艺园博苑 — 黄未宝 (Huang Weibao) 3D Multi-Card Paper Doll with 4 Switchable Outfits!
+// Outfits are lazily built on first switch (0ms extra boot cost) using identical non-clipping T-card layer geometry:
+//   0) 蓝毛衣游园装 (yuanboyuan signature powder-blue knit sweater)
+//   1) 勃艮第鸭舌帽 (weibao-family signature burgundy cap + yellow hoodie + blue overalls)
+//   2) 杏林湾小船长 (cream sailor cap + striped breton shirt + red neckerchief)
+//   3) 花海小探险家 (straw sun hat with bougainvillea blossom + sage explorer vest)
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { makeCard } from 'papercraft/lib/paperkit-3d.js';
 
 const D = P2.draw2;
+
+export const HERO_OUTFITS = [
+  { id: 'sweater',  label: '蓝毛衣游园' },
+  { id: 'burgundy', label: '勃艮第鸭舌帽' },
+  { id: 'sailor',   label: '海湾小船长' },
+  { id: 'explorer', label: '花海探险家' },
+];
 
 export function buildWeibaoHero(H) {
   const g = new H.THREE.Group();
   const body = new H.THREE.Group();
   g.add(body);
 
-  const PROFILE = -Math.PI / 2;   // profile card: its +x points forward (+z)
-  const T = 0.05;                 // card thickness
-  const GAP = 0.035;              // air clearance between parallel layers
-  const SIDE = 0.016;             // lateral clearance between limbs and torso
+  const PROFILE = -Math.PI / 2;
+  const T = 0.05;
+  const GAP = 0.035;
+  const SIDE = 0.016;
+  const Z = { cap: 0.16, face: 0.08, sweater: 0, legs: -0.17 };
 
   const card = ([pts, paint], seed, { x = 0, y = 0, z = 0, ry = 0, parent = body, back = 'mirror', name = '', cut = null } = {}) => {
     const m = makeCard(pts, {
-      paint,
-      paper: H.paper,
-      thickness: T,
-      edgeWidth: 0.04,
-      pxPerUnit: 48,
-      seed,
-      back,
-      folds: [],
-      geomPts: cut,
+      paint, paper: H.paper, thickness: T, edgeWidth: 0.04, pxPerUnit: 46, seed, back, folds: [], geomPts: cut,
     });
     m.position.set(x, y, z);
     m.rotation.y = ry;
@@ -38,17 +39,10 @@ export function buildWeibaoHero(H) {
   };
 
   const ext = ([pts]) => pts.reduce(
-    (e, [x, y]) => ({
-      x0: Math.min(e.x0, x), x1: Math.max(e.x1, x),
-      y0: Math.min(e.y0, y), y1: Math.max(e.y1, y),
-    }),
+    (e, [x, y]) => ({ x0: Math.min(e.x0, x), x1: Math.max(e.x1, x), y0: Math.min(e.y0, y), y1: Math.max(e.y1, y) }),
     { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity },
   );
-
-  // Position a profile card so its frontmost edge (+x in card space -> +z in body space) clears z0
   const behind = (piece, z0) => z0 - T / 2 - GAP - ext(piece).x1;
-
-  // Clip polygon to lo <= coord[k] <= hi (k = 0 for x, k = 1 for y)
   const clipBand = (pts, lo, hi, k = 1) => [[lo, 1], [hi, -1]].reduce((poly, [v, s]) => {
     const out = [];
     const ok = (p) => s * (p[k] - v) >= 0;
@@ -62,246 +56,67 @@ export function buildWeibaoHero(H) {
     });
     return out;
   }, pts);
-
   const plain = (col) => (P) => {
     P.gradient(P2.shade(col, 0.08), P2.shade(col, -0.1), 0.5);
     P.felt(0.7);
     P.innerShade(P2.shade(col, -0.45), { alpha: 0.25, blurPx: 8 });
   };
 
-  // 黄未宝 palette (matte paper versions of yuanboyuan/src/player.js)
-  const skin       = '#f6d8bd';
-  const blush      = '#ea9488';
-  const hair       = '#5c3c2a';
-  const hairLight  = '#764e38';
-  const sweater    = '#86b2d4';
-  const sweaterSideCol = '#749ec2';
-  const collar     = '#edf2f7';
-  const stripe     = '#5d84a8';
-  const pants      = '#2d4060';
-  const shoeBlue   = '#4674a6';
-  const shoeCream  = '#f3ecdd';
-  const packCoral  = '#d96b48';
-  const packCream  = '#f1e4c8';
-
-  // Layers front -> back: hair cap (0.16), face (0.08), sweater & arms (0), legs (-0.17)
-  const Z = { cap: 0.16, face: 0.08, sweater: 0, legs: -0.17 };
-
-  // ---- 1. Torso (powder-blue knit sweater with striped collar & cute chest doodle) ----
-  const sweaterFront = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(sweater);
-    D.rect(gg, -0.4, 0, 0.8, 1.18, 0.22);
-    // Striped shirt collar peeking out at neck
-    gg.fillStyle = ink(collar);
-    D.poly(gg, [[-0.25, 1.18], [0.25, 1.18], [0.14, 0.98], [-0.14, 0.98]]);
-    gg.fillStyle = ink(stripe, 'print');
-    for (const sx of [-0.14, -0.04, 0.06, 0.14]) D.rect(gg, sx, 1.02, 0.035, 0.16);
-    // Sweater ribbed hem
-    gg.fillStyle = ink('#6892b6', 'print');
-    D.rect(gg, -0.38, 0.04, 0.76, 0.12, 0.04);
-    // Cute chest doodle creature
-    gg.fillStyle = ink('#eef5fb', 'print');
-    D.ell(gg, 0, 0.56, 0.19, 0.15);
-    D.ell(gg, -0.13, 0.69, 0.06, 0.07);
-    D.ell(gg, 0.13, 0.69, 0.06, 0.07);
-    gg.fillStyle = ink('#445d78', 'print');
-    D.ell(gg, -0.06, 0.58, 0.028, 0.028);
-    D.ell(gg, 0.06, 0.58, 0.028, 0.028);
-    D.rect(gg, -0.04, 0.5, 0.08, 0.024, 0.01);
-  }, { w: 0.88, h: 1.24, name: 'sweater' });
-
-  const sweaterY = 0.78;
-  const sx = ext(sweaterFront);
-  const sweaterTop = sweaterY + sx.y1;
-  card(sweaterFront, 401, { y: sweaterY, z: Z.sweater, back: plain(P2.shade(sweater, -0.06)), name: 'sweater' });
-
-  const sweaterSide = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(sweaterSideCol);
-    D.rect(gg, -0.24, 0, 0.48, 1.14, 0.16);
-    gg.fillStyle = ink('#5c82a4', 'print');
-    D.rect(gg, -0.22, 0.05, 0.44, 0.11, 0.03);
-  }, { w: 0.56, h: 1.2, name: 'sweater side' });
-  const TORSO_D = 0.30;
-  const sweaterSideZ = behind(sweaterSide, Z.sweater);
-  const sweaterBack = Z.sweater - T / 2 - GAP - TORSO_D;
-  card(sweaterSide, 402, {
-    y: sweaterY + 0.02,
-    z: sweaterSideZ,
-    ry: PROFILE,
-    name: 'sweater side',
-    cut: clipBand(sweaterSide[0], sweaterBack - sweaterSideZ, 9, 0),
-  });
-
-  // ---- 2. Legs (navy plaid-cuffed trousers + blue-white sneakers) ----
-  const legFront = (i) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(pants);
-    D.rect(gg, -0.11, 0.24, 0.22, 0.68, 0.05);
-    // Plaid rolled cuff
-    gg.fillStyle = ink('#dce5f0', 'print');
-    D.rect(gg, -0.11, 0.24, 0.22, 0.11, 0.02);
-    gg.fillStyle = ink(pants, 'print');
-    D.rect(gg, -0.04, 0.24, 0.08, 0.11);
-    // Blue-white sneaker
-    gg.fillStyle = ink(shoeBlue);
-    D.rect(gg, -0.13, 0.06, 0.26, 0.18, 0.06);
-    gg.fillStyle = ink(shoeCream);
-    D.rect(gg, -0.13, 0, 0.26, 0.09, 0.04);
-  }, { w: 0.32, h: 0.96, name: `leg ${i}` });
-
-  const legSide = (i) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(P2.shade(pants, -0.08));
-    D.rect(gg, -0.11, 0.24, 0.22, 0.68, 0.05);
-    gg.fillStyle = ink('#dce5f0', 'print');
-    D.rect(gg, -0.11, 0.24, 0.22, 0.1, 0.02);
-    gg.fillStyle = ink(shoeBlue);
-    D.rect(gg, -0.11, 0.06, 0.32, 0.18, 0.07);
-    gg.fillStyle = ink(shoeCream);
-    D.rect(gg, -0.11, 0, 0.33, 0.09, 0.04);
-  }, { w: 0.48, h: 0.96, name: `leg ${i} side` });
-
-  const hipX = ext(legFront(0)).x1 + T / 2 + SIDE;
-  const legs = [-hipX, hipX].map((x, i) => {
-    const hip = new H.THREE.Group();
-    hip.position.set(x, 0.92, Z.legs);
-    body.add(hip);
-    const side = legSide(i);
-    card(legFront(i), 410 + i, { y: -0.92, parent: hip, name: `leg ${i}` });
-    card(side, 420 + i, { y: -0.92, z: behind(side, 0), ry: PROFILE, parent: hip, name: `leg ${i} side` });
-    return hip;
-  });
-
-  // ---- 3. Head (round rosy smiling toddler face + chestnut short hair) ----
+  // Shared facial features (always identical 黄未宝!)
+  const skin = '#f6d8bd', blush = '#ea9488', hair = '#5c3c2a', hairLight = '#764e38';
+  const sweaterY = 0.78, sweaterTop = 2.0;
   const faceY = 1.84;
+
   const face = P2.drawnPiece((gg, ink) => {
-    // Round chubby cheeks
     gg.fillStyle = ink(skin);
     D.ell(gg, 0, 0.42, 0.43, 0.41);
-    // Cute ears
     D.ell(gg, -0.41, 0.4, 0.08, 0.1);
     D.ell(gg, 0.41, 0.4, 0.08, 0.1);
-    // Short chestnut bangs curving across forehead
     gg.fillStyle = ink(hair, 'print');
     D.ell(gg, 0, 0.72, 0.4, 0.18);
     D.ell(gg, -0.22, 0.65, 0.16, 0.1);
     D.ell(gg, 0.2, 0.66, 0.17, 0.1);
-    // Soft rosy cheek blushes
     gg.fillStyle = ink(blush, 'print');
     D.ell(gg, -0.22, 0.31, 0.09, 0.06);
     D.ell(gg, 0.22, 0.31, 0.09, 0.06);
-    // Big warm dark eyes with tiny sparkle
     gg.fillStyle = ink('#2b1b16', 'print');
     D.ell(gg, -0.15, 0.43, 0.055, 0.065);
     D.ell(gg, 0.15, 0.43, 0.055, 0.065);
     gg.fillStyle = ink('#fffcf4', 'print');
     D.ell(gg, -0.17, 0.455, 0.022, 0.022);
     D.ell(gg, 0.13, 0.455, 0.022, 0.022);
-    // Cheerful open smile
     gg.fillStyle = ink('#c85a50', 'print');
     D.ell(gg, 0, 0.24, 0.09, 0.055);
   }, { w: 1.0, h: 0.92, name: 'face' });
   card(face, 404, { y: faceY, z: Z.face, back: plain(hair), name: 'face' });
 
-  // Head profile card behind face, trimmed vertically between sweaterTop and hairTop so it never clips
   const headSide = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(hair);
-    D.ell(gg, -0.06, 0.45, 0.34, 0.38);
-    gg.fillStyle = ink(skin);
-    D.ell(gg, 0.12, 0.34, 0.22, 0.28);
-    gg.fillStyle = ink(hairLight, 'print');
-    D.ell(gg, -0.14, 0.56, 0.18, 0.14);
+    gg.fillStyle = ink(hair); D.ell(gg, -0.06, 0.45, 0.34, 0.38);
+    gg.fillStyle = ink(skin); D.ell(gg, 0.12, 0.34, 0.22, 0.28);
+    gg.fillStyle = ink(hairLight, 'print'); D.ell(gg, -0.14, 0.56, 0.18, 0.14);
   }, { w: 0.84, h: 0.9, name: 'head side' });
   const headY = 1.82;
   const headTopClip = faceY + ext(face).y1 - 0.06;
   card(headSide, 405, {
-    y: headY,
-    z: behind(headSide, Z.face),
-    ry: PROFILE,
-    name: 'head side',
+    y: headY, z: behind(headSide, Z.face), ry: PROFILE, name: 'head side',
     cut: clipBand(headSide[0], sweaterTop - headY + 0.03, headTopClip - headY, 1),
   });
 
-  // Front hair tuft / explorer sun-cap visor in front layer (gives lively depth & shadow over forehead)
-  const cap = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(hair);
-    D.ell(gg, 0, 0.24, 0.42, 0.2);
-    gg.fillStyle = ink(hairLight, 'print');
-    D.ell(gg, -0.12, 0.3, 0.16, 0.08);
-    // Tiny explorer leaf-badge hair clip / cowlick
-    gg.fillStyle = ink('#e6b84c', 'print');
-    D.ell(gg, 0.16, 0.31, 0.06, 0.045);
-  }, { w: 1.0, h: 0.54, name: 'hair crown' });
-  card(cap, 406, { y: 2.28, z: Z.cap, back: plain(hair), name: 'hair crown' });
-
-  // ---- 4. Arms (striped knit sleeves + little cream hands hanging BESIDE torso) ----
-  const armFront = (i) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink('#d8e6f2');
-    D.rect(gg, -0.11, 0.18, 0.22, 0.66, 0.08);
-    gg.fillStyle = ink(stripe, 'print');
-    D.rect(gg, -0.07, 0.2, 0.045, 0.6);
-    D.rect(gg, 0.03, 0.2, 0.045, 0.6);
-    // Blue cuff & round hand
-    gg.fillStyle = ink(sweater, 'print');
-    D.rect(gg, -0.11, 0.16, 0.22, 0.09, 0.03);
-    gg.fillStyle = ink(skin);
-    D.ell(gg, 0, 0.1, 0.095, 0.095);
-  }, { w: 0.28, h: 0.88, name: `arm ${i}` });
-
-  const armSide = (i) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink('#c2d6e8');
-    D.rect(gg, -0.1, 0.18, 0.2, 0.66, 0.08);
-    gg.fillStyle = ink(skin);
-    D.ell(gg, 0, 0.1, 0.09, 0.09);
-  }, { w: 0.26, h: 0.88, name: `arm ${i} side` });
-
-  const armW = ext(armFront(0)).x1;
-  const shoulderX = sx.x1 + armW + SIDE;
-  const arms = [-shoulderX, shoulderX].map((x, i) => {
-    const sh = new H.THREE.Group();
-    sh.position.set(x, 1.84, Z.sweater);
-    body.add(sh);
-    const side = armSide(i);
-    card(armFront(i), 430 + i, { y: -0.78, parent: sh, name: `arm ${i}` });
-    card(side, 440 + i, { y: -0.78, z: behind(side, 0), ry: PROFILE, parent: sh, name: `arm ${i} side` });
-    return sh;
-  });
-
-  // ---- 5. Explorer Park-Map Backpack on his back (strictly behind sweaterBack so zero clipping!) ----
-  const packSide = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(packCoral);
-    D.rect(gg, -0.14, 0, 0.28, 0.68, 0.09);
-    gg.fillStyle = ink(packCream, 'print');
-    D.rect(gg, -0.12, 0.44, 0.24, 0.16, 0.04);
-  }, { w: 0.34, h: 0.72, name: 'pack side' });
-  const packSideZ = sweaterBack - GAP - ext(packSide).x1;
-  // Offset slightly in X (+0.07) so packSide does not share the exact x=0 plane with sweaterSide or headSide
-  card(packSide, 450, { x: 0.07, y: 1.0, z: packSideZ, ry: PROFILE, name: 'pack side' });
-
-  const packBack = P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(packCoral);
-    D.rect(gg, -0.28, 0, 0.56, 0.68, 0.11);
-    gg.fillStyle = ink(packCream);
-    D.rect(gg, -0.24, 0.38, 0.48, 0.22, 0.05);
-    // Rolled paper scroll peeking from top of backpack
-    gg.fillStyle = ink('#e6b84c', 'print');
-    D.rect(gg, -0.05, 0.32, 0.1, 0.12, 0.03);
-  }, { w: 0.62, h: 0.74, name: 'pack' });
-  const packBackZ = packSideZ + ext(packSide).x0 - GAP - T / 2;
-  card(packBack, 451, { y: 1.0, z: packBackZ, back: plain(packCoral), name: 'pack' });
-
-  // ---- 6. Foldable Paper Glider Wings (behind backpack — fold flat while walking, spread wide when flying!) ----
+  // Shared foldable paper glider wings behind backpack!
+  const TORSO_D = 0.30;
+  const sweaterBack = Z.sweater - T / 2 - GAP - TORSO_D;
+  const packSideW = 0.14;
+  const packBackZ = sweaterBack - GAP - packSideW * 2 - GAP - T / 2;
   const wingZ = packBackZ - T / 2 - GAP - T / 2;
   const wingPts = (s) => {
     const pts = [[0, 0.14], [s * 0.92, 0.56], [s * 1.12, 0.34], [s * 0.78, -0.02], [s * 0.22, -0.08], [0, -0.04]];
     return s > 0 ? pts : pts.slice().reverse();
   };
   const wingPaint = (P) => {
-    P.gradient('#fbf6ea', '#d6e6f2', 0.45);
-    P.felt(0.65);
+    P.gradient('#fbf6ea', '#d6e6f2', 0.45); P.felt(0.65);
     P.layer((gg) => {
-      gg.fillStyle = '#86b2d4';
-      gg.fillRect(P.box.x0, P.box.y0 + P.box.h * 0.56, P.box.w, P.box.h * 0.14);
-      gg.fillStyle = '#e6b84c';
-      gg.fillRect(P.box.x0, P.box.y0 + P.box.h * 0.36, P.box.w, P.box.h * 0.08);
+      gg.fillStyle = '#86b2d4'; gg.fillRect(P.box.x0, P.box.y0 + P.box.h * 0.56, P.box.w, P.box.h * 0.14);
+      gg.fillStyle = '#e6b84c'; gg.fillRect(P.box.x0, P.box.y0 + P.box.h * 0.36, P.box.w, P.box.h * 0.08);
     }, '#86b2d4', { lip: 0.65, depth: 0.6 });
     P.innerShade('#4a6680', { alpha: 0.22, blurPx: 5 });
   };
@@ -315,14 +130,207 @@ export function buildWeibaoHero(H) {
     });
     m.name = `wing ${i}`;
     piv.add(m);
-    piv.visible = false; // folded away while walking on ground
+    piv.visible = false;
     return { piv, s };
   });
 
-  // Scale model cleanly to match heroHeight (~2.0 units = half size relative to grand 1:12.5 park!)
+  // ---- Build one complete costume layer group (torso + limbs + hat + backpack) ----
+  const outfitCache = new Map();
+  let activeRig = null;
+  let activeIdx = 0;
+
+  function buildOutfitRig(id, seedBase) {
+    const root = new H.THREE.Group();
+    body.add(root);
+
+    // Costume palette & motifs per outfit
+    const cfg = {
+      sweater: {
+        top: '#86b2d4', topSide: '#749ec2', sleeve: '#d8e6f2', sleeveStripe: '#5d84a8',
+        pants: '#2d4060', sock: '#dce5f0', shoe: '#4674a6', sole: '#f3ecdd',
+        pack: '#d96b48', packTrim: '#f1e4c8',
+      },
+      burgundy: {
+        // weibao-family official定妆: 勃艮第鸭舌帽 + 鹅黄连帽卫衣 + 蓝背带短裤 + 白袜 + 棕鞋
+        top: '#f4be3c', topSide: '#dfa62c', sleeve: '#f4be3c', sleeveStripe: '#d4961e',
+        pants: '#2f3d64', sock: '#f8f4e8', shoe: '#8a5a33', sole: '#5f3a1f',
+        pack: '#7a1b24', packTrim: '#f7c23c',
+      },
+      sailor: {
+        top: '#f6f0e2', topSide: '#e4dccb', sleeve: '#f6f0e2', sleeveStripe: '#2e4d72',
+        pants: '#c8b086', sock: '#fbf6ea', shoe: '#3b628c', sole: '#f6f0e2',
+        pack: '#355c82', packTrim: '#d94838',
+      },
+      explorer: {
+        top: '#648a68', topSide: '#527656', sleeve: '#f4ecdc', sleeveStripe: '#d4c4a4',
+        pants: '#a87242', sock: '#f4ecdc', shoe: '#6e4628', sole: '#e8dcc2',
+        pack: '#b86e3c', packTrim: '#e6b84c',
+      },
+    }[id];
+
+    // 1. Torso front & side
+    const torsoFront = P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.top);
+      D.rect(gg, -0.4, 0, 0.8, 1.18, 0.22);
+      if (id === 'sweater') {
+        gg.fillStyle = ink('#edf2f7'); D.poly(gg, [[-0.25, 1.18], [0.25, 1.18], [0.14, 0.98], [-0.14, 0.98]]);
+        gg.fillStyle = ink('#5d84a8', 'print'); for (const sx of [-0.14, -0.04, 0.06, 0.14]) D.rect(gg, sx, 1.02, 0.035, 0.16);
+        gg.fillStyle = ink('#eef5fb', 'print'); D.ell(gg, 0, 0.56, 0.19, 0.15); D.ell(gg, -0.13, 0.69, 0.06, 0.07); D.ell(gg, 0.13, 0.69, 0.06, 0.07);
+        gg.fillStyle = ink('#445d78', 'print'); D.ell(gg, -0.06, 0.58, 0.028, 0.028); D.ell(gg, 0.06, 0.58, 0.028, 0.028);
+      } else if (id === 'burgundy') {
+        // Blue overalls bib & straps over yellow hoodie!
+        gg.fillStyle = ink('#2f3d64', 'print');
+        D.rect(gg, -0.36, 0, 0.72, 0.44, 0.06);
+        D.rect(gg, -0.26, 0.4, 0.12, 0.76, 0.03);
+        D.rect(gg, 0.14, 0.4, 0.12, 0.76, 0.03);
+        gg.fillStyle = ink('#ffe07a', 'print');
+        D.ell(gg, -0.2, 0.52, 0.04, 0.04); D.ell(gg, 0.2, 0.52, 0.04, 0.04);
+      } else if (id === 'sailor') {
+        // Navy horizontal sailor stripes + crimson neckerchief!
+        gg.fillStyle = ink('#2e4d72', 'print');
+        for (const sy of [0.16, 0.36, 0.56, 0.76]) D.rect(gg, -0.38, sy, 0.76, 0.08);
+        gg.fillStyle = ink('#d64538', 'print');
+        D.poly(gg, [[-0.28, 1.16], [0.28, 1.16], [0, 0.78]]);
+      } else {
+        // Cream inner shirt + sage explorer vest + pocket + little camera strap!
+        gg.fillStyle = ink('#f4ecdc', 'print'); D.rect(gg, -0.12, 0.1, 0.24, 1.06, 0.04);
+        gg.fillStyle = ink('#4a6e4e', 'print'); D.rect(gg, -0.34, 0.18, 0.18, 0.2, 0.03); D.rect(gg, 0.16, 0.18, 0.18, 0.2, 0.03);
+        gg.fillStyle = ink('#5c3620', 'print'); D.rect(gg, -0.06, 0.48, 0.16, 0.14, 0.03);
+      }
+    }, { w: 0.88, h: 1.24, name: `torso-${id}` });
+    const sx = ext(torsoFront);
+    card(torsoFront, seedBase + 1, { y: sweaterY, z: Z.sweater, parent: root, back: plain(P2.shade(cfg.top, -0.06)), name: `torso-${id}` });
+
+    const torsoSide = P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.topSide); D.rect(gg, -0.24, 0, 0.48, 1.14, 0.16);
+    }, { w: 0.56, h: 1.2, name: `torsoSide-${id}` });
+    const sideZ = behind(torsoSide, Z.sweater);
+    card(torsoSide, seedBase + 2, {
+      y: sweaterY + 0.02, z: sideZ, ry: PROFILE, parent: root, name: `torsoSide-${id}`,
+      cut: clipBand(torsoSide[0], sweaterBack - sideZ, 9, 0),
+    });
+
+    // 2. Legs
+    const legFront = (i) => P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.pants); D.rect(gg, -0.11, 0.34, 0.22, 0.58, 0.05);
+      gg.fillStyle = ink(cfg.sock, 'print'); D.rect(gg, -0.1, 0.2, 0.2, 0.18, 0.02);
+      gg.fillStyle = ink(cfg.shoe); D.rect(gg, -0.13, 0.06, 0.26, 0.18, 0.06);
+      gg.fillStyle = ink(cfg.sole); D.rect(gg, -0.13, 0, 0.26, 0.09, 0.04);
+    }, { w: 0.32, h: 0.96, name: `leg-${id}-${i}` });
+    const legSide = (i) => P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(P2.shade(cfg.pants, -0.08)); D.rect(gg, -0.11, 0.34, 0.22, 0.58, 0.05);
+      gg.fillStyle = ink(cfg.sock, 'print'); D.rect(gg, -0.1, 0.2, 0.2, 0.18, 0.02);
+      gg.fillStyle = ink(cfg.shoe); D.rect(gg, -0.11, 0.06, 0.32, 0.18, 0.07);
+      gg.fillStyle = ink(cfg.sole); D.rect(gg, -0.11, 0, 0.33, 0.09, 0.04);
+    }, { w: 0.48, h: 0.96, name: `legSide-${id}-${i}` });
+    const hipX = ext(legFront(0)).x1 + T / 2 + SIDE;
+    const legs = [-hipX, hipX].map((x, i) => {
+      const hip = new H.THREE.Group(); hip.position.set(x, 0.92, Z.legs); root.add(hip);
+      const side = legSide(i);
+      card(legFront(i), seedBase + 10 + i, { y: -0.92, parent: hip, name: `leg-${id}-${i}` });
+      card(side, seedBase + 20 + i, { y: -0.92, z: behind(side, 0), ry: PROFILE, parent: hip, name: `legSide-${id}-${i}` });
+      return hip;
+    });
+
+    // 3. Arms
+    const armFront = (i) => P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.sleeve); D.rect(gg, -0.11, 0.18, 0.22, 0.66, 0.08);
+      gg.fillStyle = ink(cfg.sleeveStripe, 'print'); D.rect(gg, -0.07, 0.22, 0.045, 0.56); D.rect(gg, 0.03, 0.22, 0.045, 0.56);
+      gg.fillStyle = ink(skin); D.ell(gg, 0, 0.1, 0.095, 0.095);
+    }, { w: 0.28, h: 0.88, name: `arm-${id}-${i}` });
+    const armSide = (i) => P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(P2.shade(cfg.sleeve, -0.08)); D.rect(gg, -0.1, 0.18, 0.2, 0.66, 0.08);
+      gg.fillStyle = ink(skin); D.ell(gg, 0, 0.1, 0.09, 0.09);
+    }, { w: 0.26, h: 0.88, name: `armSide-${id}-${i}` });
+    const shoulderX = sx.x1 + ext(armFront(0)).x1 + SIDE;
+    const arms = [-shoulderX, shoulderX].map((x, i) => {
+      const sh = new H.THREE.Group(); sh.position.set(x, 1.84, Z.sweater); root.add(sh);
+      const side = armSide(i);
+      card(armFront(i), seedBase + 30 + i, { y: -0.78, parent: sh, name: `arm-${id}-${i}` });
+      card(side, seedBase + 40 + i, { y: -0.78, z: behind(side, 0), ry: PROFILE, parent: sh, name: `armSide-${id}-${i}` });
+      return sh;
+    });
+
+    // 4. Signature Headwear / Hair Crown (at Z.cap = 0.16, clear of face!)
+    if (id === 'sweater') {
+      const cap = P2.drawnPiece((gg, ink) => {
+        gg.fillStyle = ink(hair); D.ell(gg, 0, 0.24, 0.42, 0.2);
+        gg.fillStyle = ink(hairLight, 'print'); D.ell(gg, -0.12, 0.3, 0.16, 0.08);
+        gg.fillStyle = ink('#e6b84c', 'print'); D.ell(gg, 0.16, 0.31, 0.06, 0.045);
+      }, { w: 1.0, h: 0.54, name: 'hair-crown' });
+      card(cap, seedBase + 50, { y: 2.28, z: Z.cap, parent: root, back: plain(hair), name: 'hair-crown' });
+    } else if (id === 'burgundy') {
+      // weibao-family Burgundy Baseball Cap (勃艮第鸭舌帽 — 高穹顶 + 帽舌偏右!)
+      const cap = P2.drawnPiece((gg, ink) => {
+        gg.fillStyle = ink('#7a1b24');
+        D.ell(gg, -0.02, 0.26, 0.46, 0.28);
+        D.rect(gg, -0.44, 0.12, 0.88, 0.18, 0.08);
+        // Visor poking out to the right!
+        gg.fillStyle = ink('#4a0f16');
+        D.ell(gg, 0.34, 0.15, 0.34, 0.09);
+        gg.fillStyle = ink('#a8323c', 'print');
+        D.ell(gg, -0.14, 0.36, 0.18, 0.09);
+      }, { w: 1.48, h: 0.66, name: 'burgundy-cap' });
+      card(cap, seedBase + 51, { y: 2.32, z: Z.cap, parent: root, back: plain('#7a1b24'), name: 'burgundy-cap' });
+    } else if (id === 'sailor') {
+      // Cream Sailor Cap with navy band & coral ribbon
+      const cap = P2.drawnPiece((gg, ink) => {
+        gg.fillStyle = ink('#fbf5e6'); D.ell(gg, 0, 0.32, 0.46, 0.22);
+        gg.fillStyle = ink('#2e4d72'); D.rect(gg, -0.42, 0.12, 0.84, 0.16, 0.06);
+        gg.fillStyle = ink('#d64538', 'print'); D.rect(gg, 0.24, 0.04, 0.12, 0.22, 0.03);
+      }, { w: 1.1, h: 0.64, name: 'sailor-cap' });
+      card(cap, seedBase + 52, { y: 2.34, z: Z.cap, parent: root, back: plain('#fbf5e6'), name: 'sailor-cap' });
+    } else {
+      // Wide Straw Sun Hat decorated with a pink bougainvillea blossom!
+      const hat = P2.drawnPiece((gg, ink) => {
+        gg.fillStyle = ink('#e2c27a');
+        D.ell(gg, 0, 0.16, 0.68, 0.14);
+        D.ell(gg, 0, 0.32, 0.38, 0.22);
+        gg.fillStyle = ink('#5c845a', 'print'); D.rect(gg, -0.36, 0.2, 0.72, 0.08, 0.03);
+        gg.fillStyle = ink('#c84468', 'print'); D.ell(gg, 0.28, 0.28, 0.12, 0.12);
+        gg.fillStyle = ink('#f4d268', 'print'); D.ell(gg, 0.28, 0.28, 0.045, 0.045);
+      }, { w: 1.5, h: 0.64, name: 'straw-hat' });
+      card(hat, seedBase + 53, { y: 2.32, z: Z.cap, parent: root, back: plain('#d6b468'), name: 'straw-hat' });
+    }
+
+    // 5. Backpack
+    const packSide = P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.pack); D.rect(gg, -0.14, 0, 0.28, 0.68, 0.09);
+      gg.fillStyle = ink(cfg.packTrim, 'print'); D.rect(gg, -0.12, 0.44, 0.24, 0.16, 0.04);
+    }, { w: 0.34, h: 0.72, name: `packSide-${id}` });
+    const pSideZ = sweaterBack - GAP - ext(packSide).x1;
+    card(packSide, seedBase + 60, { x: 0.07, y: 1.0, z: pSideZ, ry: PROFILE, parent: root, name: `packSide-${id}` });
+
+    const packBack = P2.drawnPiece((gg, ink) => {
+      gg.fillStyle = ink(cfg.pack); D.rect(gg, -0.28, 0, 0.56, 0.68, 0.11);
+      gg.fillStyle = ink(cfg.packTrim); D.rect(gg, -0.24, 0.38, 0.48, 0.22, 0.05);
+    }, { w: 0.62, h: 0.74, name: `pack-${id}` });
+    const pBackZ = pSideZ + ext(packSide).x0 - GAP - T / 2;
+    card(packBack, seedBase + 61, { y: 1.0, z: pBackZ, parent: root, back: plain(cfg.pack), name: `pack-${id}` });
+
+    return { root, legs, arms };
+  }
+
+  function setOutfit(idx) {
+    activeIdx = ((idx % HERO_OUTFITS.length) + HERO_OUTFITS.length) % HERO_OUTFITS.length;
+    const def = HERO_OUTFITS[activeIdx];
+    if (!outfitCache.has(def.id)) {
+      outfitCache.set(def.id, buildOutfitRig(def.id, 400 + activeIdx * 100));
+    }
+    for (const [k, rig] of outfitCache.entries()) {
+      rig.root.visible = k === def.id;
+    }
+    activeRig = outfitCache.get(def.id);
+    return def;
+  }
+
+  // Build default outfit (0: 蓝毛衣游园装) on boot
+  setOutfit(0);
   g.scale.setScalar(0.68);
 
   let flyAmt = 0;
+  g.userData.setOutfit = setOutfit;
+  g.userData.getOutfit = () => HERO_OUTFITS[activeIdx];
   g.userData.setFly = (k, t = 0) => {
     flyAmt = Math.max(0, Math.min(1, k));
     const open = flyAmt > 0.04;
@@ -335,10 +343,10 @@ export function buildWeibaoHero(H) {
       }
     }
   };
-
   g.userData.stride = (walked, gait) => {
+    if (!activeRig) return;
+    const { legs, arms } = activeRig;
     if (flyAmt > 0.15) {
-      // Superhero paper-glider pose when airborne!
       const gl = flyAmt;
       legs[0].rotation.x = 0.42 * gl;
       legs[1].rotation.x = 0.26 * gl;

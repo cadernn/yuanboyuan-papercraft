@@ -1324,4 +1324,174 @@ export function paintWupengBoat() {
   };
 }
 
+// ---- 6. Eight High-Contrast Signature Prints (Beijing Blue Roof, Tulou, Lighthouse, Arch, Booth, Piano, Zen) ----
+
+/** Imperial Sapphire-Blue Glazed Roof Tiles (北京园 · 天坛祈年殿蓝瓦) */
+export function paintBlueGlazeRoof({ base = '#2e5c9e', ridge = C.royalGold, rows = 5 } = {}) {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, shade(base, 0.14), shade(base, -0.18), 0.72);
+    scallopTiles(P, box, { color: base, rows });
+    P.layer((g) => {
+      g.fillStyle = ridge;
+      g.fillRect(box.x0 - 0.1, box.y1 - box.h * 0.12, box.w + 0.2, box.h * 0.12);
+      g.fillStyle = '#1b3866';
+      g.fillRect(box.x0 - 0.1, box.y0, box.w + 0.2, box.h * 0.08);
+    }, ridge, { lip: 0.75, depth: 0.8 });
+    P.innerShade('#122240', { alpha: 0.36, blurPx: 9 });
+  };
+}
+
+/** Fujian Circular Rammed-Earth Tulou Wall (闽台岛 · 福建圆形土楼夯土外墙) */
+export function paintTulouWall() {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, '#d4aa72', '#a87d48', 0.88);
+    P.marks('brick', { color: '#7a562c', alpha: 0.32, size: 0.065 });
+    // Stone foundation + 2 upper tiers of dark-wood shuttered windows!
+    P.layer((g) => {
+      g.fillStyle = C.graniteShade;
+      g.fillRect(box.x0 - 0.1, box.y0, box.w + 0.2, box.h * 0.24);
+      g.fillStyle = C.cedarDark;
+      g.fillRect(box.x0 - 0.1, box.y1 - box.h * 0.1, box.w + 0.2, box.h * 0.1);
+    }, C.graniteShade, { lip: 0.75, depth: 0.8 });
+    for (const wy of [0.46, 0.7]) {
+      for (const wx of [0.22, 0.62]) {
+        drawGlowingWindow(P, box.x0 + box.w * wx, box.y0 + box.h * wy, box.w * 0.18, box.h * 0.15, {
+          frame: C.cedarDark, pane: C.windowGlow,
+        });
+      }
+    }
+    P.innerShade(C.ink, { alpha: 0.32, blurPx: 8 });
+  };
+}
+
+/** Red-and-White Striped Coastal Lighthouse Wall (海洋岛 · 红白海滨灯塔) */
+export function paintLighthouseWall() {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, '#fbf5e6', '#e4dbc6', 0.72);
+    P.layer((g) => {
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = i % 2 === 0 ? C.flameRed : '#fbf5e6';
+        g.fillRect(box.x0 - 0.1, box.y0 + (box.h * i) / 6, box.w + 0.2, box.h / 6 + 0.02);
+      }
+      g.fillStyle = C.slateTile;
+      g.fillRect(box.x0 - 0.1, box.y1 - box.h * 0.16, box.w + 0.2, box.h * 0.16);
+    }, C.flameRed, { lip: 0.75, depth: 0.75 });
+    // Glowing upper lighthouse lantern glass band!
+    P.layer((g) => {
+      g.fillStyle = '#ffe588';
+      g.fillRect(box.x0 + box.w * 0.16, box.y1 - box.h * 0.14, box.w * 0.68, box.h * 0.11);
+    }, '#ffe588', { lip: 0.5, depth: 0.5 });
+    P.glow((g) => {
+      g.fillRect(box.x0 + box.w * 0.12, box.y1 - box.h * 0.15, box.w * 0.76, box.h * 0.13);
+    });
+    P.innerShade(C.ink, { alpha: 0.28, blurPx: 7 });
+  };
+}
+
+/** French Limestone Triumphal Arch Print (法国园 · 奶油白凯旋门) */
+export function paintArcDeTriomphe() {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, '#f4ecd8', '#d6c8ac', 0.84);
+    P.marks('brick', { color: '#9c8e72', alpha: 0.34, size: 0.05 });
+    P.layer((g) => {
+      g.fillStyle = '#fbf5e6';
+      g.fillRect(box.x0 - 0.1, box.y1 - box.h * 0.2, box.w + 0.2, box.h * 0.06);
+      g.fillRect(box.x0 - 0.1, box.y1 - box.h * 0.06, box.w + 0.2, box.h * 0.06);
+      g.fillStyle = '#c4b496';
+      // Classical sculpted relief medallions flanking the central arch
+      for (const mx of [0.16, 0.84]) {
+        g.beginPath(); g.arc(box.x0 + box.w * mx, box.y0 + box.h * 0.62, box.w * 0.075, 0, Math.PI * 2); g.fill();
+        g.fillRect(box.x0 + box.w * (mx - 0.07), box.y0 + box.h * 0.22, box.w * 0.14, box.h * 0.26);
+      }
+      g.fillStyle = C.goldPlaque;
+      g.fillRect(box.x0 + box.w * 0.24, box.y1 - box.h * 0.14, box.w * 0.52, box.h * 0.055);
+    }, '#fbf5e6', { lip: 0.8, depth: 0.8 });
+    P.innerShade(C.ink, { alpha: 0.3, blurPx: 8 });
+  };
+}
+
+/** British Red K6 Telephone Box Wall (英国园 · 红色电话亭) */
+export function paintBritishBooth() {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, '#d4362a', '#9c2018', 0.72);
+    P.layer((g) => {
+      g.fillStyle = '#f8f2e4';
+      g.fillRect(box.x0 + box.w * 0.16, box.y0 + box.h * 0.2, box.w * 0.68, box.h * 0.58);
+      g.fillStyle = '#c22a20';
+      for (let i = 1; i <= 3; i++) {
+        g.fillRect(box.x0 + box.w * 0.16, box.y0 + box.h * (0.2 + i * 0.145), box.w * 0.68, box.h * 0.03);
+      }
+      g.fillRect(box.x0 + box.w * 0.48, box.y0 + box.h * 0.2, box.w * 0.04, box.h * 0.58);
+      g.fillStyle = '#fbf5e6';
+      g.fillRect(box.x0 + box.w * 0.2, box.y1 - box.h * 0.15, box.w * 0.6, box.h * 0.07);
+    }, '#f8f2e4', { lip: 0.7, depth: 0.7 });
+    P.glow((g) => {
+      g.fillRect(box.x0 + box.w * 0.2, box.y0 + box.h * 0.24, box.w * 0.6, box.h * 0.5);
+    });
+    P.innerShade('#4a100c', { alpha: 0.3, blurPx: 6 });
+  };
+}
+
+// ---- 7. Russian Onion Dome, Five Goats & Horse-Rider (哈尔滨园/广州园/状元游街) ----
+
+/** Colourful Russian Onion Dome Wall (哈尔滨园 · 俄式洋葱顶亭) */
+export function paintOnionDome({ base = '#3f7f9c', trim = '#f0d488', band = '#d45a38' } = {}) {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, shade(base, 0.12), shade(base, -0.16), 0.72);
+    // Spiral swirling onion bands!
+    P.layer((g) => {
+      const cx = (box.x0 + box.x1) / 2;
+      g.fillStyle = trim;
+      g.beginPath(); g.moveTo(cx, box.y0); g.quadraticCurveTo(cx + box.w * 0.42, box.y0 + box.h * 0.5, cx, box.y1);
+      g.lineTo(cx - box.w * 0.14, box.y1); g.quadraticCurveTo(cx + box.w * 0.1, box.y0 + box.h * 0.5, cx - box.w * 0.12, box.y0); g.closePath(); g.fill();
+      g.fillStyle = band;
+      g.fillRect(box.x0, box.y0 + box.h * 0.16, box.w, box.h * 0.1);
+      g.fillRect(box.x0, box.y0 + box.h * 0.68, box.w, box.h * 0.1);
+    }, trim, { lip: 0.7, depth: 0.7 });
+    P.innerShade('#1c3a4a', { alpha: 0.32, blurPx: 8 });
+  };
+}
+
+/** Stone Five-Goats Sculpture Print (广州园 · 五羊雕塑) */
+export function paintGoat() {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, '#e6dcc4', '#c0b394', 0.82);
+    P.layer((g) => {
+      g.fillStyle = '#8a806e';
+      g.beginPath(); g.ellipse((box.x0 + box.x1) / 2, box.y0 + box.h * 0.3, box.w * 0.34, box.h * 0.22, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#b3a68a';
+      g.beginPath(); g.arc(box.x0 + box.w * 0.7, box.y0 + box.h * 0.58, box.w * 0.14, 0, Math.PI * 2); g.fill();
+      g.fillStyle = C.goldPlaque;
+      g.fillRect(box.x0 + box.w * 0.3, box.y0 + box.h * 0.5, box.w * 0.2, box.h * 0.1);
+    }, '#8a806e', { lip: 0.7, depth: 0.7 });
+    P.innerShade(C.ink, { alpha: 0.3, blurPx: 6 });
+  };
+}
+
+/** Zhongyuan Scholar Horse-Rider Print (教育岛 · 状元游街雕塑) */
+export function paintHorseRider({ coat = '#7c3022', horse = '#8a8278' } = {}) {
+  return (P) => {
+    const { box } = P;
+    paperBase(P, shade(horse, 0.1), shade(horse, -0.14), 0.82);
+    P.layer((g) => {
+      g.fillStyle = '#5e5446';
+      for (let i = 0; i < 4; i++) g.fillRect(box.x0 + box.w * (0.12 + i * 0.22), box.y0, box.w * 0.08, box.h * 0.4);
+      g.fillStyle = coat;
+      g.beginPath(); g.ellipse(box.x0 + box.w * 0.52, box.y0 + box.h * 0.6, box.w * 0.2, box.h * 0.16, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#2e2a26';
+      g.beginPath(); g.arc(box.x0 + box.w * 0.52, box.y0 + box.h * 0.78, box.w * 0.11, 0, Math.PI * 2); g.fill();
+      g.fillStyle = C.goldPlaque;
+      g.fillRect(box.x0 + box.w * 0.64, box.y0 + box.h * 0.55, box.w * 0.08, box.h * 0.35);
+    }, coat, { lip: 0.7, depth: 0.7 });
+    P.innerShade(C.ink, { alpha: 0.3, blurPx: 6 });
+  };
+}
+
 

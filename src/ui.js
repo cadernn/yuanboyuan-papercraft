@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { synthFeltPiano, makeHallIR } from 'papercraft/lib/paper-music.js';
-import { C, ISLANDS, SWAN_LAKE, JIANGNAN_POND, AXIS_START, AXIS_END, BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER } from './palette.js';
+import { C, ISLANDS, SWAN_LAKE, JIANGNAN_POND, HANGZHOU_POND, AXIS_START, AXIS_END, BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER } from './palette.js';
 
 // ---- 1. Hand-Inked 3D Ground Click-Target Ring (paper-ui.md section 2) ----
 export function createInkRing(scene) {
@@ -130,15 +130,65 @@ export function createPaperSparks(scene) {
   };
 }
 
-// ---- 3. Gentle Felt-Piano Storybook Coastal Music (paper-music.js) ----
+// ---- 3. Multi-Track Traditional Chinese Storybook Music (梁祝为主 · 随机循环, paper-music.js felt piano) ----
 export function createCoastalMusic() {
-  let ctx = null, playing = false, timer = 0, step = 0, master = null, notes = new Map();
-  // Pentatonic warm coastal melody (C major / A minor storybook cadence)
-  const PROG = [
-    { bass: 48, chord: [60, 64, 67], mel: [72, 74, 76, 72] },
-    { bass: 53, chord: [60, 65, 69], mel: [74, 72, 69, 67] },
-    { bass: 55, chord: [62, 67, 71], mel: [71, 74, 76, 79] },
-    { bass: 52, chord: [60, 64, 67], mel: [76, 74, 72, 67] },
+  let ctx = null, playing = false, master = null, notes = new Map();
+  let beatDur = 0.95;                 // ~63 bpm，抒情慢板（梁祝更舒缓）
+  let beatN = 0, trackIdx = 0, timer = 0;   // 默认第一首 = 梁祝
+  let onChange = null;
+
+  // 宫商角徵羽 = do re mi so la (major pentatonic), tonic 用 宫 的 MIDI (octave 4)
+  const DEG = [0, 2, 4, 7, 9];
+  const midi = (tonic, deg, oct) => tonic + DEG[deg] + 12 * (oct - 4);
+
+  // 曲库: 梁祝权重最高（园博苑听得最多），其余传统名曲随机循环。
+  const TRACKS = [
+    { name: '梁祝', tonic: 62, weight: 3, mel: [
+      // 第一乐句: 3 5 6 1̇ | 2̇—— 1̇ 6 | 5—— 3 5 | 6 5 3 2 | 1———
+      [2,4,1],[3,4,1],[4,4,1],[0,5,1], [1,5,2],[0,5,1],[4,4,1], [3,4,2],[2,4,1],[3,4,1], [4,4,1],[3,4,1],[2,4,1],[1,4,1], [0,4,3],
+      // 第二乐句（变尾）: 3 5 6 1̇ | 2̇—— 1̇ 6 | 5—— 3 5 | 6 5 3 2 | 1———
+      [2,4,1],[3,4,1],[4,4,1],[0,5,1], [1,5,2],[0,5,1],[4,4,1], [3,4,2],[2,4,1],[3,4,1], [4,4,1],[3,4,1],[2,4,1],[0,4,4],
+    ] },
+    { name: '茉莉花', tonic: 67, weight: 2, mel: [
+      [2,4,1],[2,4,1],[3,4,1],[4,4,1],[0,5,1],[4,4,1],[3,4,1],[4,4,1],
+      [3,4,1],[2,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,2],
+      [2,4,1],[2,4,1],[3,4,1],[4,4,1],[0,5,1],[4,4,1],[3,4,1],[4,4,1],
+      [3,4,1],[2,4,1],[1,4,1],[0,4,2],
+    ] },
+    { name: '康定情歌', tonic: 62, weight: 1, mel: [
+      [0,4,1],[1,4,1],[2,4,1],[3,4,1],[4,4,1],[3,4,1],[2,4,1],[1,4,1],
+      [0,4,1],[1,4,1],[2,4,1],[3,4,1],[4,4,1],[3,4,1],[2,4,1],[0,4,2],
+      [0,4,1],[1,4,1],[2,4,1],[3,4,1],[4,4,1],[3,4,1],[2,4,1],[1,4,1],
+      [0,4,1],[1,4,1],[2,4,1],[3,4,2],[0,4,2],
+    ] },
+    { name: '紫竹调', tonic: 67, weight: 1, mel: [
+      [2,4,1],[3,4,1],[4,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,1],[1,4,1],
+      [2,4,1],[2,4,1],[3,4,1],[4,4,1],[0,5,1],[4,4,1],[3,4,1],[2,4,2],
+      [2,4,1],[3,4,1],[4,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,1],[1,4,1],
+      [3,4,1],[2,4,1],[1,4,1],[0,4,2],
+    ] },
+    { name: '渔舟唱晚', tonic: 62, weight: 1, mel: [
+      [0,5,1],[4,4,1],[3,4,1],[4,4,1],[0,5,1],[4,4,1],[3,4,2],
+      [2,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,2],
+      [0,5,1],[4,4,1],[3,4,1],[4,4,1],[0,5,1],[4,4,1],[3,4,1],[2,4,1],
+      [1,4,1],[0,4,2],
+    ] },
+    { name: '彩云追月', tonic: 67, weight: 1, mel: [
+      [3,4,1],[4,4,1],[0,5,1],[1,5,1],[0,5,1],[4,4,1],[3,4,2],
+      [2,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,2],
+      [3,4,1],[4,4,1],[0,5,1],[1,5,1],[0,5,1],[4,4,1],[3,4,1],[2,4,1],
+      [1,4,1],[0,4,2],
+    ] },
+    { name: '月光下的凤尾竹', tonic: 62, weight: 1, mel: [
+      [0,5,1],[1,5,1],[0,5,1],[4,4,1],[3,4,2],
+      [2,4,1],[3,4,1],[2,4,1],[1,4,2],
+      [0,5,1],[1,5,1],[0,5,1],[4,4,1],[3,4,1],[2,4,1],[1,4,1],[0,4,2],
+    ] },
+    { name: '高山流水', tonic: 69, weight: 1, mel: [
+      [0,4,1],[1,4,1],[2,4,1],[3,4,2],[2,4,1],[1,4,1],[0,4,2],
+      [1,4,1],[2,4,1],[3,4,1],[4,4,2],[3,4,1],[2,4,1],[1,4,2],
+      [0,4,1],[1,4,1],[2,4,1],[3,4,2],[2,4,1],[1,4,1],[0,4,2],
+    ] },
   ];
 
   function ensureInit() {
@@ -154,14 +204,14 @@ export function createCoastalMusic() {
     master.connect(wet); wet.connect(conv); conv.connect(ctx.destination);
   }
 
-  function playNote(midi, vel = 0.22, delay = 0) {
+  function playNote(midiNote, vel = 0.22, delay = 0) {
     if (!ctx) return;
-    let buf = notes.get(midi);
+    let buf = notes.get(midiNote);
     if (!buf) {
-      const pcm = synthFeltPiano(midi, 17 + midi, ctx.sampleRate, { warmth: 1.15 });
+      const pcm = synthFeltPiano(midiNote, 17 + midiNote, ctx.sampleRate, { warmth: 1.18 });
       buf = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
       buf.copyToChannel(pcm, 0);
-      notes.set(midi, buf);
+      notes.set(midiNote, buf);
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -171,29 +221,76 @@ export function createCoastalMusic() {
     src.start(ctx.currentTime + delay);
   }
 
+  function pickTrack() {
+    let total = 0;
+    for (const t of TRACKS) total += t.weight;
+    let r = Math.random() * total, idx = 0;
+    for (let i = 0; i < TRACKS.length; i++) { r -= TRACKS[i].weight; if (r <= 0) { idx = i; break; } }
+    if (idx === trackIdx && TRACKS.length > 1) idx = (idx + 1) % TRACKS.length;
+    return idx;
+  }
+
   function tick() {
     if (!playing || !ctx) return;
-    const bar = PROG[Math.floor(step / 4) % PROG.length];
-    const beat = step % 4;
-    if (beat === 0) {
-      playNote(bar.bass, 0.22, 0);
-      bar.chord.forEach((m, i) => playNote(m, 0.13, i * 0.055));
+    const track = TRACKS[trackIdx];
+    // 旋律：按当前拍子上方匹配起始音符
+    let acc = 0;
+    for (const [deg, oct, beats] of track.mel) {
+      if (Math.abs(acc - beatN) < 0.01) playNote(midi(track.tonic, deg, oct), 0.32, 0);
+      acc += beats;
     }
-    if (beat === 0 || beat === 2 || (beat === 3 && step % 8 === 7)) {
-      playNote(bar.mel[beat], 0.2, 0.02);
+    const totalBeats = track.mel.reduce((s, [, , b]) => s + b, 0);
+    // 低音与五声音阶分解和弦伴奏（柔和不压主旋律）
+    if (beatN % 4 === 0) {
+      playNote(track.tonic - 12, 0.14, 0);
+      [0, 2, 4].forEach((d, i) => playNote(midi(track.tonic, d, 4) - 12, 0.07, 0.05 + i * 0.11));
+    } else if (beatN % 2 === 0) {
+      playNote(track.tonic + 7 - 12, 0.09, 0);
     }
-    step++;
-    timer = window.setTimeout(tick, 860);
+    beatN++;
+    if (beatN >= totalBeats) {
+      trackIdx = pickTrack();
+      beatN = 0;
+      onChange?.(TRACKS[trackIdx].name);
+    }
+    timer = window.setTimeout(tick, beatDur * 1000);
   }
 
   return {
     get playing() { return playing; },
+    get currentTrack() { return trackIdx >= 0 ? TRACKS[trackIdx].name : ''; },
+    set onChange(fn) { onChange = fn; },
     toggle() {
       ensureInit();
       if (ctx.state === 'suspended') ctx.resume();
       playing = !playing;
-      if (playing) tick();
-      else clearTimeout(timer);
+      if (playing) {
+        if (trackIdx < 0) trackIdx = 0;   // 默认梁祝
+        beatN = 0;
+        onChange?.(TRACKS[trackIdx].name);
+        clearTimeout(timer);
+        tick();
+      } else {
+        clearTimeout(timer);
+      }
+      return playing;
+    },
+    next() {   // 手动切下一曲（可选）
+      if (!playing) return;
+      trackIdx = pickTrack(); beatN = 0; clearTimeout(timer); tick();
+      onChange?.(TRACKS[trackIdx].name);
+    },
+    // 强制开始（默认梁祝，供首次手势/演示视频调用）
+    play() {
+      if (playing) return playing;
+      ensureInit();
+      if (ctx.state === 'suspended') ctx.resume();
+      playing = true;
+      if (trackIdx < 0) trackIdx = 0;
+      beatN = 0;
+      onChange?.(TRACKS[trackIdx].name);
+      clearTimeout(timer);
+      tick();
       return playing;
     },
     chime() {
@@ -207,7 +304,7 @@ export function createCoastalMusic() {
 
 // ---- 4. Fold-Out Cream Cardstock Guide Sheet (游园手账), Postcard Strip & 3D Overview Pins ----
 export function createPaperUI({
-  onSelectLandmark, onCycleMood, onCycleSeason, onCycleWeather, onToggleFly,
+  onSelectLandmark, onCycleMood, onCycleSeason, onCycleWeather, onCycleOutfit, onToggleFly,
   onToggleFold, onToggleOverview, onOverviewZoom, onOverviewReset,
   getHeroPos, isCapture,
 }) {
@@ -219,6 +316,7 @@ export function createPaperUI({
       updateMoodLabel() {},
       updateSeasonLabel() {},
       updateWeatherLabel() {},
+      updateOutfitLabel() {},
       updateFlyLabel() {},
       updateFoldLabel() {},
       setOverviewActive() {},
@@ -237,6 +335,8 @@ export function createPaperUI({
 
   const els = {
     hint:         document.getElementById('hint'),
+    menuDock:     document.getElementById('menu-dock'),
+    menuToggle:   document.getElementById('btn-menu-toggle'),
     flyBtn:       document.getElementById('btn-fly'),
     overviewBtn:  document.getElementById('btn-overview'),
     guideBtn:     document.getElementById('btn-guide'),
@@ -244,6 +344,7 @@ export function createPaperUI({
     moodBtn:      document.getElementById('btn-mood'),
     seasonBtn:    document.getElementById('btn-season'),
     weatherBtn:   document.getElementById('btn-weather'),
+    outfitBtn:    document.getElementById('btn-outfit'),
     foldBtn:      document.getElementById('btn-fold'),
     musicBtn:     document.getElementById('btn-music'),
     sheetWrap:    document.getElementById('guide-sheet-wrap'),
@@ -262,20 +363,34 @@ export function createPaperUI({
     ovReset:      document.getElementById('btn-ov-reset'),
     ovExit:       document.getElementById('btn-ov-exit'),
     coordHero:    document.getElementById('coord-hero'),
-    coordCursor:  document.getElementById('coord-cursor'),
     coordZone:    document.getElementById('coord-zone'),
     coordCopy:    document.getElementById('btn-coord-copy'),
   };
   let lastCoordText = '';
   let copyTimer = 0;
+  let menuOpen = false;
+
+  const setMenuOpen = (open) => {
+    menuOpen = !!open;
+    els.menuDock?.classList.toggle('open', menuOpen);
+  };
+  const setTabText = (btn, label, keyText) => {
+    if (!btn) return;
+    btn.innerHTML = `<span>${label}</span><span class="k-tag">${keyText}</span>`;
+  };
+
+  els.menuToggle?.addEventListener('click', (e) => { e.stopPropagation(); setMenuOpen(!menuOpen); });
+  window.addEventListener('pointerdown', (e) => {
+    if (menuOpen && els.menuDock && !els.menuDock.contains(e.target)) setMenuOpen(false);
+  });
 
   function copyCurrentCoord() {
     if (!lastCoordText) return;
     navigator.clipboard?.writeText(lastCoordText).catch(() => {});
     if (els.coordCopy) {
-      els.coordCopy.textContent = '已复制!';
+      els.coordCopy.textContent = '已复制';
       clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => { els.coordCopy.textContent = '复制角色坐标 (C)'; }, 1400);
+      copyTimer = window.setTimeout(() => { els.coordCopy.textContent = '复制'; }, 1400);
     }
   }
   els.coordCopy?.addEventListener('click', (e) => { e.stopPropagation(); copyCurrentCoord(); });
@@ -350,8 +465,8 @@ export function createPaperUI({
       g.fillText(isl.name, cx, cy + 4);
     }
 
-    // 3b. Draw Swan Lake (天鹅湖, left of Fountain Plaza) & compact Jiangnan Pond (right of axis)
-    for (const lake of [SWAN_LAKE, JIANGNAN_POND]) {
+    // 3b. Draw Swan Café Pond, Jiangnan Pond & Hangzhou Three-Pools Pond
+    for (const lake of [SWAN_LAKE, JIANGNAN_POND, HANGZHOU_POND]) {
       g.beginPath();
       lake.poly.forEach(([px, pz], idx) => {
         const [mx, my] = mapProject(px, pz, W, H);
@@ -524,39 +639,61 @@ export function createPaperUI({
   els.ovZoomOut?.addEventListener('click', (e) => { e.stopPropagation(); onOverviewZoom?.(1.22); });
   els.ovReset?.addEventListener('click', (e) => { e.stopPropagation(); onOverviewReset?.(); });
   els.ovExit?.addEventListener('click', (e) => { e.stopPropagation(); onToggleOverview?.(false); });
-  els.guideBtn?.addEventListener('click', (e) => { e.stopPropagation(); setSheet(!sheetOpen); });
+  els.guideBtn?.addEventListener('click', (e) => { e.stopPropagation(); setMenuOpen(false); setSheet(!sheetOpen); });
   els.sheetClose?.addEventListener('click', () => setSheet(false));
   els.sheetWrap?.addEventListener('click', (e) => { if (e.target === els.sheetWrap) setSheet(false); });
   els.moodBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleMood?.(); });
   els.seasonBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleSeason?.(); });
   els.weatherBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleWeather?.(); });
+  els.outfitBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleOutfit?.(); });
   els.foldBtn?.addEventListener('click', (e) => { e.stopPropagation(); onToggleFold?.(); });
   els.musicBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     const on = music.toggle();
-    els.musicBtn.textContent = on ? '琴音 · 开 (S)' : '琴音 · 关 (S)';
+    setTabText(els.musicBtn, on ? `琴音 · ${music.currentTrack}` : '琴音 · 关', 'S');
   });
+
+  // 曲名实时显示（随机切到梁祝/茉莉花等传统名曲时同步更新按钮文字）
+  music.onChange = (name) => {
+    if (music.playing) setTabText(els.musicBtn, `琴音 · ${name}`, 'S');
+  };
+
+  // 默认开启 BGM：首次任意交互（点击/按键）即自动播放梁祝
+  const autoStartMusic = () => {
+    if (!music.playing) {
+      music.play();
+      if (music.playing) setTabText(els.musicBtn, `琴音 · ${music.currentTrack}`, 'S');
+    }
+    window.removeEventListener('pointerdown', autoStartMusic);
+    window.removeEventListener('keydown', autoStartMusic);
+  };
+  window.addEventListener('pointerdown', autoStartMusic);
+  window.addEventListener('keydown', autoStartMusic);
+  // 供演示视频/调试脚本直接访问
+  window.__papercraftMusic = music;
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'KeyV') { if (sheetOpen) setSheet(false); onToggleOverview?.(); }
-    else if (e.code === 'KeyM') { setSheet(!sheetOpen); }
+    if (e.code === 'KeyV') { if (sheetOpen) setSheet(false); setMenuOpen(false); onToggleOverview?.(); }
+    else if (e.code === 'KeyM') { setMenuOpen(false); setSheet(!sheetOpen); }
     else if (e.code === 'Escape') {
       if (sheetOpen) setSheet(false);
+      else if (menuOpen) setMenuOpen(false);
       else if (overviewActive) onToggleOverview?.(false);
     }
     else if (e.code === 'KeyF') { onToggleFly?.(); }
     else if (e.code === 'KeyT') { onCycleMood?.(); }
     else if (e.code === 'KeyJ') { onCycleSeason?.(); }
     else if (e.code === 'KeyR') { onCycleWeather?.(); }
+    else if (e.code === 'KeyP') { onCycleOutfit?.(); }
     else if (e.code === 'KeyC') { copyCurrentCoord(); }
     else if (e.code === 'Space') { e.preventDefault(); onToggleFold?.(); }
     else if (overviewActive && (e.key === '=' || e.key === '+')) { onOverviewZoom?.(0.82); }
     else if (overviewActive && (e.key === '-' || e.key === '_')) { onOverviewZoom?.(1.22); }
     else if (e.code === 'KeyS' && e.shiftKey) {
       const on = music.toggle();
-      if (els.musicBtn) els.musicBtn.textContent = on ? '琴音 · 开 (S)' : '琴音 · 关 (S)';
+      setTabText(els.musicBtn, on ? `琴音 · ${music.currentTrack}` : '琴音 · 关', 'S');
     }
   });
 
@@ -577,40 +714,41 @@ export function createPaperUI({
     },
     updateMoodLabel(moodId) {
       const info = MOOD_ORDER.find((m) => m.id === moodId) || MOOD_ORDER[0];
-      if (els.moodBtn) els.moodBtn.textContent = `天色 · ${info.label} (T)`;
+      setTabText(els.moodBtn, `天色 · ${info.label}`, 'T');
     },
     updateSeasonLabel(seasonId) {
       const info = SEASON_ORDER.find((s) => s.id === seasonId) || SEASON_ORDER[1];
-      if (els.seasonBtn) els.seasonBtn.textContent = `季节 · ${info.label} (J)`;
+      setTabText(els.seasonBtn, `季节 · ${info.label}`, 'J');
     },
     updateWeatherLabel(weatherId) {
       const info = WEATHER_ORDER.find((w) => w.id === weatherId) || WEATHER_ORDER[0];
-      if (els.weatherBtn) els.weatherBtn.textContent = `天气 · ${info.label} (R)`;
+      setTabText(els.weatherBtn, `天气 · ${info.label}`, 'R');
+    },
+    updateOutfitLabel(label) {
+      setTabText(els.outfitBtn, `造型 · ${label}`, 'P');
     },
     updateFlyLabel(isFlying) {
       if (els.flyBtn) {
         els.flyBtn.classList.toggle('active-tab', !!isFlying);
-        els.flyBtn.textContent = isFlying ? '降落漫步 (F)' : '御风飞行 (F)';
+        setTabText(els.flyBtn, isFlying ? '降落漫步' : '御风飞行', 'F');
       }
     },
     updateFoldLabel(allOpen) {
-      if (els.foldBtn) els.foldBtn.textContent = allOpen ? '全园展开 · 切漫步唤醒 (Space)' : '漫步唤醒 · 切全园展开 (Space)';
+      setTabText(els.foldBtn, allOpen ? '全园展开' : '漫步唤醒', 'Space');
     },
-    updateCoords({ hero, heroZone, cursor, zone }) {
+    updateCoords({ hero, heroZone, zone }) {
       if (hero && els.coordHero) {
-        els.coordHero.textContent = `X ${hero.x.toFixed(1)}, Z ${hero.z.toFixed(1)}`;
-        lastCoordText = `(${hero.x.toFixed(1)}, ${hero.z.toFixed(1)}) ${heroZone || zone || ''}`.trim();
+        els.coordHero.textContent = `(${hero.x.toFixed(1)}, ${hero.z.toFixed(1)})`;
+        const zName = heroZone || zone || '';
+        lastCoordText = `(${hero.x.toFixed(1)}, ${hero.z.toFixed(1)}) ${zName}`.trim();
+        if (zName && els.coordZone) els.coordZone.textContent = zName;
       }
-      if (cursor && els.coordCursor) {
-        els.coordCursor.textContent = `X ${cursor.x.toFixed(1)}, Z ${cursor.z.toFixed(1)}`;
-      }
-      if (zone && els.coordZone) els.coordZone.textContent = zone;
     },
     setOverviewActive(active) {
       overviewActive = !!active;
       if (els.overviewBtn) {
         els.overviewBtn.classList.toggle('active-tab', overviewActive);
-        els.overviewBtn.textContent = overviewActive ? '退出俯瞰 (V)' : '俯瞰全图 (V)';
+        setTabText(els.overviewBtn, overviewActive ? '退出俯瞰' : '俯瞰全图', 'V');
       }
       if (els.ovPins) els.ovPins.classList.toggle('show', overviewActive);
       if (els.ovBar) els.ovBar.classList.toggle('show', overviewActive);

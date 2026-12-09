@@ -39,7 +39,7 @@
     cursor: pointer;
   }
 
-  /* ---- Subtle Corner Paper Tabs (Zero Chrome: folded cream cardstock bookmarks) ---- */
+  /* ---- Unified Collapsible Paper Menu Bookmark (Top-Right, Zero Chrome!) ---- */
   #paper-ui {
     position: fixed;
     inset: 0;
@@ -47,40 +47,116 @@
     z-index: 10;
   }
 
-  .paper-tabs {
+  .menu-dock {
     position: fixed;
     top: max(14px, env(safe-area-inset-top));
     right: max(16px, env(safe-area-inset-right));
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-end;
     gap: 8px;
-    justify-content: flex-end;
     pointer-events: auto;
   }
 
-  .paper-tab {
+  .menu-toggle {
     appearance: none;
-    border: 1.5px solid rgba(72, 46, 28, 0.42);
-    border-top-color: rgba(255, 250, 238, 0.9);
-    border-left-color: rgba(255, 250, 238, 0.78);
+    border: 1.5px solid rgba(72, 46, 28, 0.44);
+    border-top-color: rgba(255, 250, 238, 0.92);
+    border-left-color: rgba(255, 250, 238, 0.8);
     background: linear-gradient(155deg, var(--paper-cream) 0%, var(--paper) 62%, var(--paper-deep) 100%);
     color: var(--ink);
     font-family: var(--serif);
     font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     padding: 7px 13px;
     border-radius: 3px;
     cursor: pointer;
     box-shadow: 2px 3px 0 rgba(56, 34, 18, 0.16), 0 4px 10px rgba(42, 26, 14, 0.14);
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .menu-toggle:hover {
+    transform: translateY(-1px);
+    box-shadow: 2px 4px 0 rgba(56, 34, 18, 0.2), 0 6px 14px rgba(42, 26, 14, 0.18);
+  }
+  .menu-caret {
+    font-size: 10px;
+    transition: transform 0.25s ease;
+  }
+  .menu-dock.open .menu-caret {
+    transform: rotate(180deg);
+  }
+
+  .menu-drawer {
+    width: 248px;
+    background: linear-gradient(158deg, var(--paper-cream) 0%, var(--paper) 65%, var(--paper-deep) 100%);
+    border: 1.5px solid rgba(72, 46, 28, 0.48);
+    border-top-color: rgba(255, 250, 238, 0.92);
+    border-left-color: rgba(255, 250, 238, 0.84);
+    border-radius: 4px;
+    padding: 10px 11px;
+    box-shadow: 3px 5px 0 rgba(54, 32, 16, 0.18), 0 12px 28px rgba(24, 14, 6, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transform-origin: top right;
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .menu-dock.open .menu-drawer {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .menu-group-title {
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    color: var(--ink-soft);
+    border-bottom: 1px dashed rgba(72, 46, 28, 0.26);
+    padding-bottom: 3px;
+    margin-bottom: 2px;
+  }
+  .menu-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .menu-col {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .paper-tab {
+    appearance: none;
+    border: 1.2px solid rgba(72, 46, 28, 0.35);
+    border-top-color: rgba(255, 250, 238, 0.88);
+    border-left-color: rgba(255, 250, 238, 0.78);
+    background: rgba(255, 250, 238, 0.65);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 6px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    text-align: left;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
   }
   .paper-tab:hover {
-    transform: translateY(-1.5px);
-    box-shadow: 2px 4px 0 rgba(56, 34, 18, 0.2), 0 6px 14px rgba(42, 26, 14, 0.18);
+    background: var(--paper-cream);
+    border-color: rgba(72, 46, 28, 0.58);
   }
   .paper-tab:active {
     transform: translateY(0.5px);
@@ -90,6 +166,12 @@
     color: var(--paper-cream);
     border-color: var(--seal-dark);
   }
+  .paper-tab .k-tag {
+    font-size: 10px;
+    opacity: 0.62;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .paper-tab.active-tab .k-tag { opacity: 0.88; }
 
   /* ---- 3D Overview Floating Paper Landmark Pins ---- */
   #overview-pins {
@@ -201,56 +283,37 @@
   .ov-btn:hover { background: var(--paper-cream); border-color: var(--seal); }
   .ov-btn.primary { background: var(--seal); color: var(--paper-cream); border-color: var(--seal-dark); }
 
-  /* ---- Handcrafted Paper Coordinate Readout (Bottom-Right) ---- */
+  /* ---- Compact Single-Line Paper Coordinate Strip (Bottom-Right) ---- */
   .coord-box {
     position: fixed;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
     pointer-events: auto;
-    background: linear-gradient(155deg, var(--paper-cream), var(--paper));
-    border: 1.5px solid rgba(72, 46, 28, 0.42);
-    border-top-color: rgba(255, 250, 238, 0.9);
-    border-left-color: rgba(255, 250, 238, 0.8);
+    background: linear-gradient(155deg, rgba(251, 245, 230, 0.92), rgba(243, 231, 206, 0.92));
+    border: 1.2px solid rgba(72, 46, 28, 0.36);
     border-radius: 3px;
-    padding: 7px 11px;
-    box-shadow: 2px 3px 0 rgba(56, 34, 18, 0.16), 0 4px 10px rgba(32, 18, 10, 0.14);
-    font-size: 11.5px;
-    line-height: 1.48;
+    padding: 4px 8px;
+    box-shadow: 1.5px 2.5px 0 rgba(56, 34, 18, 0.14);
+    font-size: 10.5px;
     color: var(--ink);
-    min-width: 196px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     z-index: 12;
   }
-  .coord-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-  .coord-row + .coord-row { margin-top: 2px; }
-  .coord-lbl { color: var(--ink-soft); font-size: 10.5px; }
-  .coord-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; font-size: 11px; }
-  .coord-foot {
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 1px dashed rgba(72, 46, 28, 0.28);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    font-size: 10.5px;
-    color: var(--seal);
-  }
+  .coord-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .coord-sep { opacity: 0.35; }
+  .coord-zone { color: var(--ink-soft); }
   .coord-copy {
     appearance: none;
     background: rgba(184, 59, 44, 0.08);
-    border: 1px solid rgba(184, 59, 44, 0.42);
+    border: 1px solid rgba(184, 59, 44, 0.38);
     border-radius: 2px;
     color: var(--seal);
     font-family: var(--serif);
     font-size: 10px;
     font-weight: 600;
-    padding: 1px 6px;
+    padding: 1px 5px;
     cursor: pointer;
   }
   .coord-copy:hover { background: var(--seal); color: var(--paper-cream); }
@@ -559,17 +622,41 @@
     </div>
   </div>
 
-  <div class="paper-tabs">
-    <button class="paper-tab" id="btn-fly" type="button">御风飞行 (F)</button>
-    <button class="paper-tab" id="btn-overview" type="button">俯瞰全图 (V)</button>
-    <button class="paper-tab" id="btn-guide" type="button">
-      游园手账 (M) <span class="stamp-pill" id="stamp-count">0/29</span>
+  <div class="menu-dock" id="menu-dock">
+    <button class="menu-toggle" id="btn-menu-toggle" type="button">
+      <span>游园折页</span>
+      <span class="stamp-pill" id="stamp-count">0/50</span>
+      <span class="menu-caret">▾</span>
     </button>
-    <button class="paper-tab" id="btn-mood" type="button">天色 · 晴日 (T)</button>
-    <button class="paper-tab" id="btn-season" type="button">季节 · 盛夏凤凰 (J)</button>
-    <button class="paper-tab" id="btn-weather" type="button">天气 · 微风晴朗 (R)</button>
-    <button class="paper-tab" id="btn-fold" type="button">漫步唤醒 (Space)</button>
-    <button class="paper-tab" id="btn-music" type="button">琴音 · 关 (S)</button>
+
+    <div class="menu-drawer" id="menu-drawer">
+      <div>
+        <div class="menu-group-title">游览与视角</div>
+        <div class="menu-grid">
+          <button class="paper-tab" id="btn-fly" type="button"><span>御风飞行</span><span class="k-tag">F</span></button>
+          <button class="paper-tab" id="btn-overview" type="button"><span>俯瞰全图</span><span class="k-tag">V</span></button>
+          <button class="paper-tab" id="btn-guide" type="button"><span>游园手账</span><span class="k-tag">M</span></button>
+          <button class="paper-tab" id="btn-fold" type="button"><span>漫步唤醒</span><span class="k-tag">Space</span></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="menu-group-title">天色 · 季节 · 天气</div>
+        <div class="menu-col">
+          <button class="paper-tab" id="btn-mood" type="button"><span>天色 · 晴日</span><span class="k-tag">T</span></button>
+          <button class="paper-tab" id="btn-season" type="button"><span>季节 · 盛夏凤凰</span><span class="k-tag">J</span></button>
+          <button class="paper-tab" id="btn-weather" type="button"><span>天气 · 微风晴朗</span><span class="k-tag">R</span></button>
+        </div>
+      </div>
+
+      <div>
+        <div class="menu-group-title">声景与装扮</div>
+        <div class="menu-col">
+          <button class="paper-tab" id="btn-outfit" type="button"><span>造型 · 蓝毛衣游园</span><span class="k-tag">P</span></button>
+          <button class="paper-tab" id="btn-music" type="button"><span>琴音 · 关</span><span class="k-tag">S</span></button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="overview-pins"></div>
@@ -594,12 +681,10 @@
   <div class="hint" id="hint">WASD / 点击漫步 · F 御风飞行 · J/R 切季节与天气 · V 俯瞰全图 · C 复制角色坐标</div>
 
   <div class="coord-box" id="coord-box">
-    <div class="coord-row"><span class="coord-lbl">黄未宝</span><span class="coord-val" id="coord-hero">X 25.6, Z 76.0</span></div>
-    <div class="coord-row"><span class="coord-lbl">指针处</span><span class="coord-val" id="coord-cursor">X --, Z --</span></div>
-    <div class="coord-foot">
-      <span id="coord-zone">主展岛</span>
-      <button class="coord-copy" id="btn-coord-copy" type="button">复制角色坐标 (C)</button>
-    </div>
+    <span class="coord-val" id="coord-hero">(25.6, 76.0)</span>
+    <span class="coord-sep">·</span>
+    <span class="coord-zone" id="coord-zone">主展岛</span>
+    <button class="coord-copy" id="btn-coord-copy" type="button">复制</button>
   </div>
 
   <div class="sheet-wrap" id="guide-sheet-wrap">
