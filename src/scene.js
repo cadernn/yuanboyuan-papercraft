@@ -483,6 +483,7 @@ if (flags.TEST) {
   const lanternMap = new Map();
   LANDMARKS.forEach((lm, idx) => {
     const lantern = buildStampLantern(H, lm, 500 + idx * 7);
+    lantern._breathe = idx * 1.37;   // staggered warm-lamp breathing phase
     lanternMap.set(lm.id, lantern);
     mark(lm.postX, lm.postZ, 1.1);
     H.spots[lm.id] = [lm.visitX, lm.visitZ];
@@ -576,7 +577,6 @@ if (flags.TEST) {
       seasonDarkReady = true;
       for (const kind of SEASONAL_KINDS) for (const st of STAMPS[kind]) collectSeasonal(crossDarkMaterials(st.materials));
     }
-    window.__seasonDebug = () => ({ season: seasonId, n: seasonalMats.size, sample: [...seasonalMats].slice(0, 4).map((m) => m.color.getHexString()) });
     const mul = SEASON_CANOPY_MUL[seasonId] || SEASON_CANOPY_MUL.summer;
     for (const m of seasonalMats) {
       const b = m.userData._seasonBase;
@@ -1093,6 +1093,12 @@ if (flags.TEST) {
     count: 24, cut: 'disc', colors: ['#ffdf7a', '#a8f0e8'],
     anchors: [[MOON_JETTY.endX, MOON_JETTY.endZ], [14.8, 66.5], [5.9, -4.7], [-90.5, -63.0]],
     roam: 3.6, size: 0.15, glow: 1, day: 0, night: 1,
+  });
+  // Opening-shot dust & fountain spray: the first thing you see has air in it (南门 + 音乐喷泉广场)
+  life.flyers({
+    count: 16, cut: 'disc', colors: ['#fff4d2', '#d8f0f4'],
+    anchors: [[AXIS_START[0], AXIS_START[1]], [fpX, fpZ]],
+    roam: 2.4, size: 0.1, day: 0.7, night: 0.2,
   });
 
   // 4) Dynamic Season & Weather Particle Pools (switchable live via J / R keys!)
@@ -1637,6 +1643,19 @@ if (flags.TEST) {
         const u = Math.min(1, lantern.catchT / 0.6);
         const rise = u < 1 ? (1 - Math.pow(1 - u, 3)) * 1.85 : 1.28 + Math.exp(-(lantern.catchT - 0.6) * 2.5) * 0.45 * Math.cos((lantern.catchT - 0.6) * 16);
         lantern.setGlow(rise);
+      } else if (lantern.catchT >= 2.2) {
+        lantern.setGlow(1.28 + 0.14 * Math.sin(t * 2.1 + (lantern._breathe ?? 0)));   // settled: a slow warm breath
+      }
+    }
+
+    // ---- Warm practical lights breathe at dusk & night (lamps of every landmark) ----
+    const lampMood = PARK_MOODS[MOOD_ORDER[moodIdx].id] || {};
+    const moodLamp = lampMood.lamp ?? 0;
+    if (moodLamp > 0 && !moodAnim) {          // never fight the 1s mood blend: it owns the level while it runs
+      const lampArr = H.lampLights || [];
+      for (let i = 0; i < lampArr.length; i++) {
+        const P = lampArr[i];
+        P.intensity = moodLamp * (P.userData.k ?? 1) * (0.90 + 0.10 * Math.sin(t * 1.8 + i * 1.37));
       }
     }
 
