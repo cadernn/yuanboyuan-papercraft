@@ -503,7 +503,10 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     PAPER_LIGHT.leak.value.set(L.leak);      // the world's shadow colour (light.leak), more saturated than the ground, never grey (default: a warm ground's day amber; other light: assets/lights.json)
     enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra, blockerSamples: L.blockerSamples, filterSamples: L.filterSamples });
     const post = new PaperPost(renderer, scene, camera, { haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
-      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens });
+      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens,
+      // MSAA on the scene target is the most expensive knob here: it is fixed when the target is made, so it follows the
+      // starting quality (default 2x; ?hq / 精致 asks for 4x). Lower it first if the machine struggles.
+      samples: qualityMode === 'high' ? Math.max(2, lens.samples ?? 2) : Math.min(2, lens.samples ?? 2) });
     // Moods, and light that changes over time. H.mixMood(a, b = a, k = 0) applies mood a blended k (0..1) of the way to
     // mood b: names in `moods`, 'day' (the light this world was built with) or mood objects { key, ki, dir, fill, fi,
     // sky, skyG, si, leak, wrap, glow, lamp, post: { ...lens and grade keys } }; a key a mood leaves out takes the day
@@ -955,13 +958,44 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         lights.key.shadow.mapSize.set(targetMap, targetMap);
         if (lights.key.shadow.map) { lights.key.shadow.map.dispose(); lights.key.shadow.map = null; }
       }
-      post.o.sharpen = next === 'high' ? 0.45 : next === 'standard' ? 0.36 : 0.25;
+      post.o.sharpen = next === 'high' ? 0.45 : next === 'standard' ? 0.30 : 0.25;
+      post.o.taps = next === 'high' ? 24 : next === 'standard' ? 16 : 12;   // DOF taps: the other big fill-rate knob
       post.apply();
       resize();
       renderer.shadowMap.needsUpdate = true;
       return qualityMode;
     };
     H.getQuality = () => qualityMode;
+    // ?fps: a tiny readout to find the heavy part on a slow machine (fps / frame ms / draw calls / quality knobs)
+    if (Q.has('fps')) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:200;padding:7px 9px;border-radius:4px;'
+        + 'font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#f8f1e2;background:rgba(38,24,14,0.74);'
+        + 'box-shadow:2px 3px 0 rgba(0,0,0,0.18);white-space:pre;pointer-events:none';
+      document.body.appendChild(el);
+      const rawRender = renderer.render.bind(renderer);
+      let frameCalls = 0, frameTris = 0;
+      renderer.render = (sc, cam) => {
+        rawRender(sc, cam);
+        if (sc === scene) { frameCalls = Math.max(frameCalls, renderer.info.render.calls); frameTris = Math.max(frameTris, renderer.info.render.triangles); }
+      };
+      let last = performance.now(), acc = 0, cnt = 0, worst = 0, shown = 0;
+      const tick = () => {
+        const now = performance.now();
+        const d = now - last; last = now;
+        acc += d; cnt++; worst = Math.max(worst, d);
+        if (now - shown > 500) {
+          shown = now;
+          const avg = acc / Math.max(1, cnt);
+          el.textContent = `${(1000 / avg).toFixed(0)} fps · ${avg.toFixed(1)} ms (peak ${worst.toFixed(0)})\n`
+            + `draw ${frameCalls} · tri ${(frameTris / 1000).toFixed(0)}k · ${hinges.length} pieces\n`
+            + `${qualityMode} · pr ${renderer.getPixelRatio().toFixed(2)} · taps ${post.o.taps} · msaa ${post.o.samples ?? 2}`;
+          acc = 0; cnt = 0; worst = 0;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
     resize();
     if (autoOpen) setOpen(true);
     if (hero) {

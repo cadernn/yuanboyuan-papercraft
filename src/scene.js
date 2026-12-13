@@ -57,9 +57,9 @@ const H = createHarness({
   lens: {
     haze: C.hazeDay, hazeStart: 32, hazeEnd: 96, hazeAmount: 0.22,
     focusBand: 0.32, ramp: 0.3, maxBlur: 16,
-    taps: 24, dofScale: 0.5, samples: 4,
+    taps: 16, dofScale: 0.5, samples: 2,   // 24 taps / MSAA 4x 只在 ?hq 或「画质 · 精致」下开（填充率翻倍）
     greenDesat: 0.08, aoTint: '#52341c', ao: 1.55, aoRadius: 1.45,
-    exposure: 0.82, contrast: 1.16, saturation: 0.98, sharpen: 0.36,
+    exposure: 0.82, contrast: 1.16, saturation: 0.98, sharpen: 0.30,
     edgeLine: 0.42, edgeLineColor: '#4a301e',
   },
   moods: PARK_MOODS,
