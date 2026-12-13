@@ -3,7 +3,7 @@
 // compact Jiangnan Garden slightly to the right; 19 proportionally scaled landmarks & eco GPU optimization.
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { clusterLayout, prismFold } from 'papercraft/lib/paperkit-3d.js';
+import { clusterLayout, prismFold, crossDarkMaterials } from 'papercraft/lib/paperkit-3d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness } from './harness.js';
 import {
@@ -57,9 +57,10 @@ const H = createHarness({
   lens: {
     haze: C.hazeDay, hazeStart: 32, hazeEnd: 96, hazeAmount: 0.22,
     focusBand: 0.32, ramp: 0.3, maxBlur: 16,
-    taps: 12, dofScale: 0.5, samples: 2,
-    greenDesat: 0.08, aoTint: '#52341c', aoRadius: 1.0,
-    exposure: 0.82, contrast: 1.16, saturation: 0.98, sharpen: 0.08,
+    taps: 24, dofScale: 0.5, samples: 4,
+    greenDesat: 0.08, aoTint: '#52341c', ao: 1.55, aoRadius: 1.45,
+    exposure: 0.82, contrast: 1.16, saturation: 0.98, sharpen: 0.36,
+    edgeLine: 0.42, edgeLineColor: '#4a301e',
   },
   moods: PARK_MOODS,
   play: true,
@@ -551,6 +552,37 @@ if (flags.TEST) {
   };
 
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+
+  // ---- 10b. Seasonal canopy tint: J cycles 春樱 / 盛夏 / 金秋 / 暖冬 and every tree turns at once (0 extra draw calls) ----
+  const SEASONAL_KINDS = ['banyan', 'flame', 'palm', 'cypress', 'redCypress', 'shrub', 'flowers', 'tuft'];
+  const SEASON_CANOPY_MUL = {
+    spring: [1.10, 1.08, 0.96],   // 嫰绿偏暖亮
+    summer: [1.00, 1.00, 1.00],   // 原色翠绿
+    autumn: [1.25, 0.98, 0.55],   // 金黄 / 红枫暖秋（肉眼可见）
+    winter: [0.90, 1.00, 1.14],   // 清冷霜银
+  };
+  const seasonalMats = new Set();
+  const collectSeasonal = (m) => {
+    if (!m) return;
+    if (Array.isArray(m)) { m.forEach(collectSeasonal); return; }
+    if (!m.color || !m.map || m.userData._seasonBase) return;   // printed faces only: the kraft cut edge keeps its colour
+    m.userData._seasonBase = m.color.clone();
+    seasonalMats.add(m);
+  };
+  for (const kind of SEASONAL_KINDS) for (const st of STAMPS[kind]) collectSeasonal(st.materials);
+  let seasonDarkReady = false;
+  const applySeasonTint = (seasonId) => {
+    if (!seasonDarkReady) {   // the slotted back halves exist once the stamps are placed: take their base colour first
+      seasonDarkReady = true;
+      for (const kind of SEASONAL_KINDS) for (const st of STAMPS[kind]) collectSeasonal(crossDarkMaterials(st.materials));
+    }
+    window.__seasonDebug = () => ({ season: seasonId, n: seasonalMats.size, sample: [...seasonalMats].slice(0, 4).map((m) => m.color.getHexString()) });
+    const mul = SEASON_CANOPY_MUL[seasonId] || SEASON_CANOPY_MUL.summer;
+    for (const m of seasonalMats) {
+      const b = m.userData._seasonBase;
+      m.color.setRGB(Math.min(1.06, b.r * mul[0]), Math.min(1.06, b.g * mul[1]), Math.min(1.06, b.b * mul[2]));
+    }
+  };
   const placeStamp = (kind, x, z, { scale = 1, yaw = null, solid = 0, sway = 0.5 } = {}) => {
     const st = pick(STAMPS[kind]);
     const h = H.popup(st.pts, null, {
@@ -897,6 +929,42 @@ if (flags.TEST) {
       moon: true,
     });
   }
+  // c) Near-field lake & pond glints: 天鹅湖 / 天鹅湖湾 / 江南荷塘 / 杭州三潭池 — shorter, finer, more visible
+  const POND_GLINT_ZONES = [
+    { poly: SWAN_LAKE.poly },
+    { poly: JIANGNAN_POND.poly },
+    { poly: HANGZHOU_POND.poly },
+    { circle: SWAN_COVE },
+  ];
+  for (const zone of POND_GLINT_ZONES) {
+    let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+    if (zone.poly) {
+      x0 = Math.min(...zone.poly.map((p) => p[0])); x1 = Math.max(...zone.poly.map((p) => p[0]));
+      z0 = Math.min(...zone.poly.map((p) => p[1])); z1 = Math.max(...zone.poly.map((p) => p[1]));
+    }
+    const want = 18;
+    for (let i = 0, placed = 0; i < want * 6 && placed < want; i++) {
+      let x, z;
+      if (zone.poly) {
+        x = x0 + rnd() * (x1 - x0); z = z0 + rnd() * (z1 - z0);
+        if (!pointInPoly(x, z, zone.poly)) continue;
+      } else {
+        const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * Math.max(0.8, zone.circle.r - 0.9);
+        x = zone.circle.cx + Math.cos(a) * rr; z = zone.circle.cz + Math.sin(a) * rr * 0.82;
+      }
+      placed++;
+      shimmerData.push({
+        x, z,
+        len: 0.35 + rnd() * 0.4,
+        drift: 0.10 + rnd() * 0.16,
+        spd: 0.85 + rnd() * 0.7,
+        ph: rnd() * Math.PI * 2,
+        moon: false,
+        near: true,
+      });
+    }
+  }
+
   const shimmerMesh = new THREE.InstancedMesh(shimmerGeo, shimmerMat, shimmerData.length);
   shimmerMesh.frustumCulled = false;
   shimmerMesh.castShadow = false;
@@ -905,7 +973,7 @@ if (flags.TEST) {
   const updateShimmerTint = (moodId) => {
     const bayCol = moodId === 'night' ? '#a6ccf0' : moodId === 'dusk' ? '#e8b4a6' : moodId === 'golden' ? '#ffdfa0' : '#f4eedc';
     const moonCol = moodId === 'night' ? '#ffe89c' : moodId === 'dusk' ? '#ffd28e' : moodId === 'golden' ? '#ffe6a4' : '#fbf4de';
-    shimmerMat.opacity = moodId === 'night' ? 0.52 : moodId === 'golden' ? 0.48 : 0.38;
+    shimmerMat.opacity = moodId === 'night' ? 0.62 : moodId === 'dusk' ? 0.58 : moodId === 'golden' ? 0.58 : 0.48;
     for (let i = 0; i < shimmerData.length; i++) {
       shimmerMesh.setColorAt(i, _sc.set(shimmerData[i].moon ? moonCol : bayCol));
     }
@@ -925,6 +993,60 @@ if (flags.TEST) {
       shimmerMesh.setMatrixAt(i, _so.matrix);
     }
     shimmerMesh.instanceMatrix.needsUpdate = true;
+  });
+
+  // ---- 11c. Moored & gliding boats leave a V-shaped cut-paper wake (1 InstancedMesh, per-instance fade) ----
+  const wakeShape = new THREE.Shape([
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.98, 0.72), new THREE.Vector2(0.90, 0.82),
+    new THREE.Vector2(0.12, 0.08), new THREE.Vector2(0.12, -0.08),
+    new THREE.Vector2(0.90, -0.82), new THREE.Vector2(0.98, -0.72),
+  ]);
+  const wakeGeo = new THREE.ShapeGeometry(wakeShape);
+  wakeGeo.rotateX(-Math.PI / 2);
+  const WAKE_PER_BOAT = 2;
+  const wakeCount = boats.length * WAKE_PER_BOAT;
+  const wakeAlpha = new Float32Array(wakeCount).fill(0);
+  wakeGeo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(wakeAlpha, 1));
+  const wakeMat = new THREE.MeshBasicMaterial({
+    color: '#f6efe0', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide,
+  });
+  wakeMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aAlpha; varying float vWakeAlpha;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWakeAlpha = aAlpha;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWakeAlpha;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vWakeAlpha;');
+  };
+  const wakeMesh = new THREE.InstancedMesh(wakeGeo, wakeMat, wakeCount);
+  wakeMesh.frustumCulled = false;
+  wakeMesh.castShadow = false;
+  wakeMesh.receiveShadow = false;
+  wakeMesh.renderOrder = 2;
+  H.scene.add(wakeMesh);
+  const _wo = new THREE.Object3D();
+  const BOAT_SCALE = 1.05 * MS;
+  H.onStep((t) => {
+    let i = 0;
+    for (const b of boats) {
+      const g = b.h.group;
+      const yaw = g.rotation.y;
+      const cx = Math.cos(yaw), cz = -Math.sin(yaw);          // boat local +X in world (bow)
+      for (let k = 0; k < WAKE_PER_BOAT; k++, i++) {
+        const u = (t * 0.42 + k * 0.5 + b.phase * 0.11) % 1;   // 0 -> 1 drifting away & fading
+        const spread = 0.40 + u * 0.95;
+        const dim = (1.15 + u * 0.7) * BOAT_SCALE;
+        _wo.position.set(g.position.x - cx * dim, 0.042, g.position.z - cz * dim);
+        _wo.rotation.set(0, yaw, 0);
+        _wo.scale.set(spread * BOAT_SCALE * 1.5, 1, spread * BOAT_SCALE * 1.1);
+        _wo.updateMatrix();
+        wakeMesh.setMatrixAt(i, _wo.matrix);
+        wakeAlpha[i] = Math.sin(Math.PI * Math.min(1, u * 1.05)) * 0.85;
+      }
+    }
+    wakeMesh.instanceMatrix.needsUpdate = true;
+    const attr = wakeGeo.getAttribute('aAlpha');
+    if (attr) attr.needsUpdate = true;
   });
 
   // ---- 12. Living World: Seagulls, Animated Cats & Egrets, 4 Seasons & 4 Weathers! ----
@@ -1261,6 +1383,7 @@ if (flags.TEST) {
       H.mixMood(composed, composed, 0);
     }
     updateShimmerTint(moodId);
+    applySeasonTint(season.id);
     life.setNight?.(moodId === 'night' ? 1 : moodId === 'dusk' ? 0.55 : 0);
     ui.updateMoodLabel(moodId);
     ui.updateSeasonLabel(season.id);

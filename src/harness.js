@@ -955,7 +955,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         lights.key.shadow.mapSize.set(targetMap, targetMap);
         if (lights.key.shadow.map) { lights.key.shadow.map.dispose(); lights.key.shadow.map = null; }
       }
-      post.o.sharpen = next === 'high' ? 0.16 : next === 'standard' ? 0.08 : 0;
+      post.o.sharpen = next === 'high' ? 0.45 : next === 'standard' ? 0.36 : 0.25;
       post.apply();
       resize();
       renderer.shadowMap.needsUpdate = true;
