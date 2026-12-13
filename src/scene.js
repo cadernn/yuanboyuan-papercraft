@@ -51,15 +51,15 @@ const H = createHarness({
     key: '#ffdcb2', keyIntensity: 3.0, keyDir: [-0.8, 0.95, 0.55],
     fill: '#f2e0ca', fillIntensity: 0.8, fillDir: [0.45, 0.5, 1.0],
     sky: '#fff2df', ground: '#9e937d', skyIntensity: 0.42,
-    leak: C.shadowLeak, shadowExtent: 42, distance: 120, mapSize: 1024,
-    softness: 0.26, maxPenumbra: 1.05, blockerSamples: 6, filterSamples: 8,
+    leak: C.shadowLeak, shadowExtent: 42, distance: 120, mapSize: 1536,
+    softness: 0.26, maxPenumbra: 1.15, blockerSamples: 8, filterSamples: 10,
   },
   lens: {
     haze: C.hazeDay, hazeStart: 32, hazeEnd: 96, hazeAmount: 0.22,
     focusBand: 0.32, ramp: 0.3, maxBlur: 16,
     taps: 12, dofScale: 0.5, samples: 2,
     greenDesat: 0.08, aoTint: '#52341c', aoRadius: 1.0,
-    exposure: 0.82, contrast: 1.16, saturation: 0.98,
+    exposure: 0.82, contrast: 1.16, saturation: 0.98, sharpen: 0.08,
   },
   moods: PARK_MOODS,
   play: true,
@@ -858,6 +858,75 @@ if (flags.TEST) {
     fishMesh.instanceMatrix.needsUpdate = true;
   });
 
+  // Animated Papercraft Water Shimmer & Moon-Ring Reflection Glints (1 InstancedMesh = 1 draw call, 0 shadow cost!)
+  const shimmerGeo = new THREE.PlaneGeometry(1.0, 0.14);
+  shimmerGeo.rotateX(-Math.PI / 2);
+  const shimmerMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false,
+  });
+  const shimmerData = [];
+  // a) Bay-wide drifting paper wave glints (strictly over water, avoiding walkable islands)
+  for (let i = 0; i < 165; i++) {
+    let sx = 0, sz = 0, ok = false;
+    for (let t = 0; t < 12; t++) {
+      sx = -112 + rnd() * 176;
+      sz = -102 + rnd() * 196;
+      if (!onWalkableIsland(sx, sz) && !onBridgeCorridor(sx, sz)) { ok = true; break; }
+    }
+    if (!ok) continue;
+    shimmerData.push({
+      x: sx, z: sz,
+      len: 0.9 + rnd() * 1.6,
+      drift: 0.6 + rnd() * 1.1,
+      spd: 0.35 + rnd() * 0.45,
+      ph: rnd() * Math.PI * 2,
+      moon: false,
+    });
+  }
+  // b) Golden/silver shimmering reflection ripples around 海上月光环
+  for (let i = 0; i < 28; i++) {
+    const ang = rnd() * Math.PI * 2;
+    const rad = 0.8 + rnd() * 6.2;
+    shimmerData.push({
+      x: AXIS_END[0] + Math.cos(ang) * rad,
+      z: AXIS_END[1] + 2.2 + Math.sin(ang) * rad * 0.72,
+      len: 0.7 + rnd() * 1.2,
+      drift: 0.25 + rnd() * 0.4,
+      spd: 0.65 + rnd() * 0.6,
+      ph: rnd() * Math.PI * 2,
+      moon: true,
+    });
+  }
+  const shimmerMesh = new THREE.InstancedMesh(shimmerGeo, shimmerMat, shimmerData.length);
+  shimmerMesh.frustumCulled = false;
+  shimmerMesh.castShadow = false;
+  shimmerMesh.receiveShadow = false;
+  const _sc = new THREE.Color(), _so = new THREE.Object3D();
+  const updateShimmerTint = (moodId) => {
+    const bayCol = moodId === 'night' ? '#a6ccf0' : moodId === 'dusk' ? '#e8b4a6' : moodId === 'golden' ? '#ffdfa0' : '#f4eedc';
+    const moonCol = moodId === 'night' ? '#ffe89c' : moodId === 'dusk' ? '#ffd28e' : moodId === 'golden' ? '#ffe6a4' : '#fbf4de';
+    shimmerMat.opacity = moodId === 'night' ? 0.52 : moodId === 'golden' ? 0.48 : 0.38;
+    for (let i = 0; i < shimmerData.length; i++) {
+      shimmerMesh.setColorAt(i, _sc.set(shimmerData[i].moon ? moonCol : bayCol));
+    }
+    if (shimmerMesh.instanceColor) shimmerMesh.instanceColor.needsUpdate = true;
+  };
+  updateShimmerTint(flags.MOOD || 'day');
+  H.scene.add(shimmerMesh);
+  H.onStep((t) => {
+    for (let i = 0; i < shimmerData.length; i++) {
+      const s = shimmerData[i];
+      const wave = Math.sin(t * s.spd + s.ph);
+      const pulse = 0.55 + 0.45 * Math.sin(t * (s.spd * 1.7) + s.ph * 1.3);
+      _so.position.set(s.x + wave * s.drift, 0.045, s.z + Math.cos(t * s.spd * 0.6 + s.ph) * 0.15);
+      _so.rotation.set(0, 0, 0);
+      _so.scale.set(s.len * pulse, 1, 0.7 + 0.35 * pulse);
+      _so.updateMatrix();
+      shimmerMesh.setMatrixAt(i, _so.matrix);
+    }
+    shimmerMesh.instanceMatrix.needsUpdate = true;
+  });
+
   // ---- 12. Living World: Seagulls, Animated Cats & Egrets, 4 Seasons & 4 Weathers! ----
   const life = createLife({
     scene: H.scene, camera: H.camera, heroHeight: 2.0, seed: 33, wind: [0.88, 0.45],
@@ -1156,16 +1225,17 @@ if (flags.TEST) {
     setPool(hailPool,  w === 'hail',  1, 0.85);
     setPool(mistPool,  w === 'mist' || w === 'storm', w === 'storm' ? 0.65 : 1, 0.55);
 
-    // Compose lighting mood with season & rich weather atmosphere (including snow-bright, storm & hail!)
+    // Compose lighting mood with season & rich weather atmosphere across ALL moods!
+    const isStorm = w === 'storm' || w === 'hail';
+    const isSnow = w === 'snow';
     if (moodId === 'day') {
-      const isStorm = w === 'storm' || w === 'hail';
-      const isSnow = w === 'snow';
       const custom = {
         key:  isStorm ? '#cfd8e4' : isSnow ? '#f8f2e8' : w === 'rain' ? '#e8e8e6' : w === 'mist' ? '#f6e8cc' : season.key,
         ki:   isStorm ? 1.85 : isSnow ? 2.85 : w === 'rain' ? 2.4 : w === 'mist' ? 2.6 : 3.0,
         fill: isStorm ? '#6e84a2' : isSnow ? '#aac2e6' : w === 'rain' ? '#8ea6bc' : w === 'mist' ? '#7aa4a0' : season.id === 'winter' ? '#b8cce6' : '#f2e0ca',
         fi:   isStorm ? 1.15 : isSnow ? 0.95 : w === 'rain' ? 1.05 : 0.82,
         leak: isStorm ? '#384c6c' : isSnow ? '#6882b0' : w === 'rain' ? '#52687e' : w === 'mist' ? '#4a7068' : season.leak,
+        bg:   isStorm ? '#6c7e94' : isSnow ? '#9db0c6' : w === 'mist' ? '#8aa6a2' : w === 'rain' ? '#7892a6' : C.bayLight,
         post: {
           tint: isSnow ? [0.97, 0.99, 1.04] : isStorm ? [0.95, 0.98, 1.04] : season.tint,
           haze: isStorm ? '#6c7e94' : isSnow ? '#b8c4d8' : w === 'mist' ? '#8aa6a2' : w === 'rain' ? '#92a4b2' : season.haze,
@@ -1175,8 +1245,22 @@ if (flags.TEST) {
       };
       H.mixMood(custom, custom, 0);
     } else {
-      H.mixMood(moodId, moodId, 0);
+      const base = PARK_MOODS[moodId] || {};
+      const bp = base.post || {};
+      const hazeBoost = isStorm ? 0.2 : w === 'mist' ? 0.22 : (w === 'rain' || isSnow) ? 0.1 : 0;
+      const satScale = isStorm ? 0.82 : isSnow ? 0.84 : w === 'rain' ? 0.9 : 1.0;
+      const composed = {
+        ...base,
+        ki: (base.ki ?? 2.4) * (isStorm ? 0.78 : w === 'rain' ? 0.88 : 1.0),
+        post: {
+          ...bp,
+          hazeAmount: Math.min(0.92, (bp.hazeAmount ?? 0.3) + hazeBoost),
+          saturation: (bp.saturation ?? 1.0) * satScale,
+        },
+      };
+      H.mixMood(composed, composed, 0);
     }
+    updateShimmerTint(moodId);
     life.setNight?.(moodId === 'night' ? 1 : moodId === 'dusk' ? 0.55 : 0);
     ui.updateMoodLabel(moodId);
     ui.updateSeasonLabel(season.id);
@@ -1192,6 +1276,7 @@ if (flags.TEST) {
       applyAtmosphere();
     } else {
       moodAnim = { from: prevId, to: nextId, t: 0, dur: 1.0 };
+      updateShimmerTint(nextId);
       life.setNight?.(nextId === 'night' ? 1 : nextId === 'dusk' ? 0.55 : 0);
       ui.updateMoodLabel(nextId);
     }
@@ -1213,13 +1298,25 @@ if (flags.TEST) {
   };
 
   let outfitIdx = 0;
+  try {
+    const savedOutfit = Number(localStorage.getItem('yby_outfit'));
+    if (Number.isFinite(savedOutfit) && savedOutfit > 0) {
+      outfitIdx = savedOutfit;
+      heroNode.userData.setOutfit(outfitIdx);
+    }
+  } catch {}
   const cycleHeroOutfit = () => {
     outfitIdx++;
     const def = heroNode.userData.setOutfit(outfitIdx);
+    try { localStorage.setItem('yby_outfit', String(outfitIdx)); } catch {}
     ui.updateOutfitLabel(def.label);
     const hp = window.__papercraft?.heroPos;
     if (hp) sparks.burst(hp.x, hp.y + 1.4, hp.z, '#ffd874', 9);
     H.markShadowDirty?.(0.8);
+  };
+  const cycleQuality = () => {
+    const next = H.setQuality?.();
+    if (next) ui.updateQualityLabel(next);
   };
 
   const ui = createPaperUI({
@@ -1229,6 +1326,7 @@ if (flags.TEST) {
     onCycleSeason: () => { seasonIdx = (seasonIdx + 1) % SEASON_ORDER.length; applyAtmosphere(); },
     onCycleWeather: () => { weatherIdx = (weatherIdx + 1) % WEATHER_ORDER.length; applyAtmosphere(); },
     onCycleOutfit: cycleHeroOutfit,
+    onCycleQuality: cycleQuality,
     onToggleFly: toggleFlight,
     onToggleFold: toggleAllOpenMode,
     onToggleOverview: (force) => {
@@ -1283,43 +1381,63 @@ if (flags.TEST) {
   const hitPt = new THREE.Vector3();
   let clickStart = null;
 
+  const activePointers = new Map();
+  let pinchState = null;
+
   dom.addEventListener('pointerdown', (e) => {
-    clickStart = { x: e.clientX, y: e.clientY, moved: 0, btn: e.button };
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2 && ov.active) {
+      const [p1, p2] = [...activePointers.values()];
+      pinchState = {
+        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1,
+        cx: (p1.x + p2.x) * 0.5,
+        cy: (p1.y + p2.y) * 0.5,
+      };
+      clickStart = null;
+      return;
+    }
+    clickStart = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: 0, btn: e.button };
   });
   window.addEventListener('pointermove', (e) => {
-    // Live ground-plane coordinate readout under cursor (works in BOTH walk mode & 3D overview!)
-    const rect = dom.getBoundingClientRect();
-    if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
-      ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
-      raycaster.setFromCamera(ndc, H.camera);
-      if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
-        hoverPos = { x: hitPt.x, z: hitPt.z };
-        const hp = window.__papercraft?.heroPos;
-        ui.updateCoords({
-          hero: hp,
-          heroZone: hp ? zoneNameAt(hp.x, hp.z) : '',
-          cursor: hoverPos,
-          zone: zoneNameAt(hitPt.x, hitPt.z),
-        });
-      }
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
-
+    if (pinchState && activePointers.size === 2 && ov.active) {
+      const [p1, p2] = [...activePointers.values()];
+      const nd = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+      const ncx = (p1.x + p2.x) * 0.5, ncy = (p1.y + p2.y) * 0.5;
+      ov.tdist = THREE.MathUtils.clamp(ov.tdist * (pinchState.dist / nd), 95, 480);
+      ov.tyaw = THREE.MathUtils.clamp(ov.tyaw - (ncx - pinchState.cx) * 0.25, -45, 45);
+      ov.tpitch = THREE.MathUtils.clamp(ov.tpitch + (ncy - pinchState.cy) * 0.18, 42, 74);
+      pinchState.dist = nd; pinchState.cx = ncx; pinchState.cy = ncy;
+      return;
+    }
     if (!clickStart) return;
-    clickStart.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+    const mx = e.clientX - clickStart.lastX;
+    const my = e.clientY - clickStart.lastY;
+    clickStart.lastX = e.clientX;
+    clickStart.lastY = e.clientY;
+    clickStart.moved += Math.abs(mx) + Math.abs(my);
     if (ov.active) {
       if (clickStart.btn === 2 || e.shiftKey) {
-        ov.tyaw = THREE.MathUtils.clamp(ov.tyaw - e.movementX * 0.22, -45, 45);
-        ov.tpitch = THREE.MathUtils.clamp(ov.tpitch + e.movementY * 0.16, 42, 74);
+        ov.tyaw = THREE.MathUtils.clamp(ov.tyaw - mx * 0.22, -45, 45);
+        ov.tpitch = THREE.MathUtils.clamp(ov.tpitch + my * 0.16, 42, 74);
       } else {
         const panScale = ov.dist * 0.00145;
         const yr = THREE.MathUtils.degToRad(ov.yaw);
-        const dx = -e.movementX * panScale;
-        const dz = -e.movementY * panScale * 1.25;
+        const dx = -mx * panScale;
+        const dz = -my * panScale * 1.25;
         ov.tx = THREE.MathUtils.clamp(ov.tx + dx * Math.cos(yr) + dz * Math.sin(yr), -115, 65);
         ov.tz = THREE.MathUtils.clamp(ov.tz - dx * Math.sin(yr) + dz * Math.cos(yr), -105, 98);
       }
     }
   });
+  const clearPointer = (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinchState = null;
+  };
+  window.addEventListener('pointerup', clearPointer);
+  window.addEventListener('pointercancel', clearPointer);
   dom.addEventListener('pointerup', (e) => {
     if (!clickStart || clickStart.moved >= 6 || ui.isSheetOpen()) {
       clickStart = null;
@@ -1457,8 +1575,46 @@ if (flags.TEST) {
     updateProximityPopups(true);
   });
 
+  // Subtle distant lightning flash pulse during 倾盆暴雨
+  let lightningTimer = 6.0, lightningFlash = 0, baseStormExp = null;
+  H.onStep((t, dt) => {
+    const isStormNow = WEATHER_ORDER[weatherIdx]?.id === 'storm';
+    const pc = window.__papercraft;
+    if (!isStormNow || !pc?.post) {
+      if (lightningFlash > 0 && pc?.post && baseStormExp !== null) {
+        pc.post.o.exposure = baseStormExp;
+        pc.post.apply();
+        lightningFlash = 0; baseStormExp = null;
+      }
+      return;
+    }
+    lightningTimer -= dt;
+    if (lightningTimer <= 0) {
+      lightningTimer = 7 + (Math.sin(t * 13.7) * 0.5 + 0.5) * 9;
+      lightningFlash = 0.28;
+      baseStormExp = pc.post.o.exposure;
+    }
+    if (lightningFlash > 0 && baseStormExp !== null) {
+      lightningFlash = Math.max(0, lightningFlash - dt);
+      const pulse = Math.sin((lightningFlash / 0.28) * Math.PI) * (lightningFlash > 0.12 ? 1.0 : 0.45);
+      pc.post.o.exposure = baseStormExp + pulse * 0.32;
+      pc.post.apply();
+      if (lightningFlash === 0) { pc.post.o.exposure = baseStormExp; pc.post.apply(); baseStormExp = null; }
+    }
+  });
+
   H.start();
+  ui.updateQualityLabel?.(H.getQuality?.() || 'standard');
   applyAtmosphere();
+  window.__papercraftBooted?.();
+  // Smoothly dismiss paper loading screen once scene is ready
+  const loaderEl = document.getElementById('paper-loader');
+  if (loaderEl) {
+    requestAnimationFrame(() => {
+      loaderEl.classList.add('done');
+      window.setTimeout(() => loaderEl.remove(), 550);
+    });
+  }
   window.__papercraftOverview = {
     setOverview: (on) => { setOverview(on); updateProximityPopups(true); },
     setFlying: (on) => { const f = H.setFlying?.(on); ui.updateFlyLabel(f); updateProximityPopups(true); return f; },

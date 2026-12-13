@@ -115,7 +115,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   if (Q.has('capture')) document.getElementById('hint')?.remove();
 
   // ---- renderer, the output frame, camera, paper ------------------------------------------------------------------
-  const HQ = Q.has('hq');
+  let qualityMode = Q.has('hq') ? 'high' : Q.has('eco') ? 'eco' : 'standard';
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;     // the PCSS patch reads raw depth
@@ -138,7 +138,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   const ASPECT = (() => { const p = pair(Q.get('aspect') ?? aspect, /^([\d.]+)\s*[:x/]\s*([\d.]+)$/i); return p ? p[0] / p[1] : typeof aspect === 'number' ? aspect : null; })();
   function frameBox() {   // drawing size (CSS px; times pr = device px), its size on screen (cw x ch) and pixel ratio
     if (SIZE) { const k = Math.min(1, innerWidth / SIZE[0], innerHeight / SIZE[1]); return { w: SIZE[0], h: SIZE[1], cw: SIZE[0] * k, ch: SIZE[1] * k, pr: SS }; }
-    const maxLivePr = HQ ? 2 : 1.0;                   // crisp 1x MSAA2 keeps Retina laptops silent & cool (?hq unlocks 2x)
+    const maxLivePr = qualityMode === 'high' ? 2.0 : qualityMode === 'eco' ? 1.0 : 1.5; // crisp 1.5x default; toggleable at runtime
     const pr = Math.min(3, Math.min(devicePixelRatio, maxLivePr) * SS);
     if (ASPECT) { const cw = Math.min(innerWidth, innerHeight * ASPECT), ch = cw / ASPECT; return { w: Math.round(cw), h: Math.round(ch), cw, ch, pr }; }
     return { w: innerWidth, h: innerHeight, cw: innerWidth, ch: innerHeight, pr };
@@ -549,6 +549,9 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         postTouched.add(key);
       }
       post.apply();
+      const bgA = A.bg ?? (a === 'day' ? ground : (A.post?.haze ?? ground));
+      const bgB = B.bg ?? (b === 'day' ? ground : (B.post?.haze ?? ground));
+      mixCol(scene.background, bgA, bgB, k);
       renderer.shadowMap.needsUpdate = true;
       // ?diag=key: the key light alone (look.md 8b), applied AFTER the mood so it holds in every mood
       if (diag) { lights.fill.intensity = 0; lights.sky.intensity = 0; PAPER_LIGHT.leak.value.set('#000000'); }
@@ -943,6 +946,22 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       drawSafe(b);
     }
     addEventListener('resize', resize);
+    H.setQuality = (mode) => {
+      const next = mode === 'high' || mode === 'eco' || mode === 'standard' ? mode : (qualityMode === 'high' ? 'eco' : qualityMode === 'eco' ? 'standard' : 'high');
+      if (next === qualityMode) return qualityMode;
+      qualityMode = next;
+      const targetMap = next === 'high' ? 2048 : next === 'eco' ? 1024 : 1536;
+      if (lights.key?.shadow && lights.key.shadow.mapSize.width !== targetMap) {
+        lights.key.shadow.mapSize.set(targetMap, targetMap);
+        if (lights.key.shadow.map) { lights.key.shadow.map.dispose(); lights.key.shadow.map = null; }
+      }
+      post.o.sharpen = next === 'high' ? 0.16 : next === 'standard' ? 0.08 : 0;
+      post.apply();
+      resize();
+      renderer.shadowMap.needsUpdate = true;
+      return qualityMode;
+    };
+    H.getQuality = () => qualityMode;
     resize();
     if (autoOpen) setOpen(true);
     if (hero) {
@@ -1031,8 +1050,10 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       if (stride) stride(keep[0], keep[1]);
       return [...found.values()];
     }
-    const heroClips = clips();
-    if (heroClips.length) console.warn(`papercraft: the hero's cards cut into each other (${heroClips.length}): ${heroClips.slice(0, 6).map((c) => `${c.a} / ${c.b} ${c.kind} (${c.at})`).join('; ')}. Layer them apart: references/mechanisms.md section 12`);
+    if (flags.TEST || flags.DIAG) {
+      const heroClips = clips();
+      if (heroClips.length) console.warn(`papercraft: the hero's cards cut into each other (${heroClips.length}): ${heroClips.slice(0, 6).map((c) => `${c.a} / ${c.b} ${c.kind} (${c.at})`).join('; ')}. Layer them apart: references/mechanisms.md section 12`);
+    }
     const buildMs = Math.round(performance.now() - T0);
     if (buildMs > 6000 * PRINT * PRINT) {   // say where a slow build went, where any agent reading the console sees it (a big frame prints more on purpose)
       const top = [...printLog.values()].sort((a, b) => b.ms - a.ms).slice(0, 4).map((e) => `${e.at} ${e.prints}x ${Math.round(e.ms)} ms`).join('; ');

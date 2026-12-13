@@ -256,6 +256,17 @@ export function createCoastalMusic() {
     timer = window.setTimeout(tick, beatDur * 1000);
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (!playing) return;
+    if (document.hidden) {
+      clearTimeout(timer);
+    } else if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      clearTimeout(timer);
+      timer = window.setTimeout(tick, 220);
+    }
+  });
+
   return {
     get playing() { return playing; },
     get currentTrack() { return trackIdx >= 0 ? TRACKS[trackIdx].name : ''; },
@@ -304,7 +315,7 @@ export function createCoastalMusic() {
 
 // ---- 4. Fold-Out Cream Cardstock Guide Sheet (游园手账), Postcard Strip & 3D Overview Pins ----
 export function createPaperUI({
-  onSelectLandmark, onCycleMood, onCycleSeason, onCycleWeather, onCycleOutfit, onToggleFly,
+  onSelectLandmark, onCycleMood, onCycleSeason, onCycleWeather, onCycleOutfit, onCycleQuality, onToggleFly,
   onToggleFold, onToggleOverview, onOverviewZoom, onOverviewReset,
   getHeroPos, isCapture,
 }) {
@@ -317,6 +328,7 @@ export function createPaperUI({
       updateSeasonLabel() {},
       updateWeatherLabel() {},
       updateOutfitLabel() {},
+      updateQualityLabel() {},
       updateFlyLabel() {},
       updateFoldLabel() {},
       setOverviewActive() {},
@@ -327,7 +339,15 @@ export function createPaperUI({
     };
   }
 
+  const STORAGE_KEY = 'yby_stamps_v1';
   const visited = new Set();
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(raw)) raw.forEach((id) => { if (typeof id === 'string') visited.add(id); });
+  } catch {}
+  const saveVisited = () => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...visited])); } catch {}
+  };
   const music = createCoastalMusic();
   let sheetOpen = false;
   let overviewActive = false;
@@ -345,6 +365,7 @@ export function createPaperUI({
     seasonBtn:    document.getElementById('btn-season'),
     weatherBtn:   document.getElementById('btn-weather'),
     outfitBtn:    document.getElementById('btn-outfit'),
+    qualityBtn:   document.getElementById('btn-quality'),
     foldBtn:      document.getElementById('btn-fold'),
     musicBtn:     document.getElementById('btn-music'),
     sheetWrap:    document.getElementById('guide-sheet-wrap'),
@@ -402,7 +423,7 @@ export function createPaperUI({
   const pinEls = LANDMARKS.map((lm) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ov-pin';
+    btn.className = visited.has(lm.id) ? 'ov-pin stamped' : 'ov-pin';
     btn.innerHTML = `<span class="ov-seal">${lm.stamp}</span><span class="ov-name">${lm.name.split(' · ')[0]}</span>`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -413,6 +434,8 @@ export function createPaperUI({
   });
 
   const _proj = new THREE.Vector3();
+  let cachedCanvasRect = null, cachedCanvasEl = null;
+  window.addEventListener('resize', () => { cachedCanvasRect = null; });
 
   // World -> guide map canvas projection (covers all 6 true-proportion real islands at 1:12.5, NO East Peninsula!)
   const MAP_BOUNDS = { x0: -116, x1: 66, z0: -110, z1: 102 };
@@ -646,23 +669,27 @@ export function createPaperUI({
   els.seasonBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleSeason?.(); });
   els.weatherBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleWeather?.(); });
   els.outfitBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleOutfit?.(); });
+  els.qualityBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleQuality?.(); });
   els.foldBtn?.addEventListener('click', (e) => { e.stopPropagation(); onToggleFold?.(); });
-  els.musicBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  const toggleMusicUI = () => {
     const on = music.toggle();
-    setTabText(els.musicBtn, on ? `琴音 · ${music.currentTrack}` : '琴音 · 关', 'S');
-  });
+    try { localStorage.setItem('yby_music_muted', on ? '0' : '1'); } catch {}
+    setTabText(els.musicBtn, on ? `琴音 · ${music.currentTrack}` : '琴音 · 关', 'B');
+  };
+  els.musicBtn?.addEventListener('click', (e) => { e.stopPropagation(); toggleMusicUI(); });
 
   // 曲名实时显示（随机切到梁祝/茉莉花等传统名曲时同步更新按钮文字）
   music.onChange = (name) => {
-    if (music.playing) setTabText(els.musicBtn, `琴音 · ${name}`, 'S');
+    if (music.playing) setTabText(els.musicBtn, `琴音 · ${name}`, 'B');
   };
 
-  // 默认开启 BGM：首次任意交互（点击/按键）即自动播放梁祝
+  // 默认开启 BGM：首次任意交互（点击/按键）即自动播放梁祝（若用户上次手动静音则尊重偏好）
+  let userMuted = false;
+  try { userMuted = localStorage.getItem('yby_music_muted') === '1'; } catch {}
   const autoStartMusic = () => {
-    if (!music.playing) {
+    if (!userMuted && !music.playing) {
       music.play();
-      if (music.playing) setTabText(els.musicBtn, `琴音 · ${music.currentTrack}`, 'S');
+      if (music.playing) setTabText(els.musicBtn, `琴音 · ${music.currentTrack}`, 'B');
     }
     window.removeEventListener('pointerdown', autoStartMusic);
     window.removeEventListener('keydown', autoStartMusic);
@@ -691,9 +718,8 @@ export function createPaperUI({
     else if (e.code === 'Space') { e.preventDefault(); onToggleFold?.(); }
     else if (overviewActive && (e.key === '=' || e.key === '+')) { onOverviewZoom?.(0.82); }
     else if (overviewActive && (e.key === '-' || e.key === '_')) { onOverviewZoom?.(1.22); }
-    else if (e.code === 'KeyS' && e.shiftKey) {
-      const on = music.toggle();
-      setTabText(els.musicBtn, on ? `琴音 · ${music.currentTrack}` : '琴音 · 关', 'S');
+    else if (e.code === 'KeyB' || (e.code === 'KeyS' && e.shiftKey)) {
+      toggleMusicUI();
     }
   });
 
@@ -702,7 +728,7 @@ export function createPaperUI({
   return {
     markVisited(lm) {
       const isNew = !visited.has(lm.id);
-      visited.add(lm.id);
+      if (isNew) { visited.add(lm.id); saveVisited(); }
       renderStampList();
       for (const p of pinEls) {
         if (p.lm.id === lm.id) p.el.classList.add('stamped');
@@ -726,6 +752,10 @@ export function createPaperUI({
     },
     updateOutfitLabel(label) {
       setTabText(els.outfitBtn, `造型 · ${label}`, 'P');
+    },
+    updateQualityLabel(mode) {
+      const label = mode === 'high' ? '精致' : mode === 'eco' ? '省电' : '标准';
+      setTabText(els.qualityBtn, `画质 · ${label}`, 'HD');
     },
     updateFlyLabel(isFlying) {
       if (els.flyBtn) {
@@ -755,7 +785,11 @@ export function createPaperUI({
     },
     updateOverviewPins(camera, canvasEl) {
       if (!overviewActive || !els.ovPins) return;
-      const rect = canvasEl.getBoundingClientRect();
+      if (!cachedCanvasRect || cachedCanvasEl !== canvasEl) {
+        cachedCanvasEl = canvasEl;
+        cachedCanvasRect = canvasEl.getBoundingClientRect();
+      }
+      const rect = cachedCanvasRect;
       for (const { lm, el } of pinEls) {
         const yOff = lm.id === 'xinglin' ? 8.8 : lm.id === 'moonring' ? 6.4 : 4.2;
         _proj.set(lm.x, yOff, lm.z).project(camera);

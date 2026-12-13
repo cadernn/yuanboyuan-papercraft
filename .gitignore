@@ -2,3 +2,4 @@
 node_modules/
 frames/
 *.log
+tools/demo-out/

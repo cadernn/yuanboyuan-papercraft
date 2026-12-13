@@ -1073,14 +1073,18 @@ export function buildStoneArchBridge(H, b, seed = 400) {
 }
 
 // ---- 14. Interactive Diegetic Landmark Stamp Lantern Post ----
+let _stampLanternPts = null;
 export function buildStampLantern(H, lm, seed = 500) {
-  const pts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.32, 0, 0.64, 0.24, 0.06);
-    D.rect(gg, -0.11, 0.2, 0.22, 1.85);
-    D.rect(gg, -0.44, 1.92, 0.88, 0.86, 0.14);
-    D.poly(gg, [[-0.64, 2.7], [0, 3.18], [0.64, 2.7]]);
-  }, { w: 1.4, h: 3.3, res: 64, name: `stamp-${lm.id}` });
+  if (!_stampLanternPts) {
+    _stampLanternPts = P2.fromDrawing((gg) => {
+      const D = P2.draw2;
+      D.rect(gg, -0.32, 0, 0.64, 0.24, 0.06);
+      D.rect(gg, -0.11, 0.2, 0.22, 1.85);
+      D.rect(gg, -0.44, 1.92, 0.88, 0.86, 0.14);
+      D.poly(gg, [[-0.64, 2.7], [0, 3.18], [0.64, 2.7]]);
+    }, { w: 1.4, h: 3.3, res: 64, name: 'stamp-lantern-shared' });
+  }
+  const pts = _stampLanternPts;
 
   const paint = (P) => {
     P.gradient(C.cedarWood, C.cedarDark, 0.5);

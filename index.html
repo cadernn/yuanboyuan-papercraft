@@ -602,7 +602,153 @@
   .stamp-item.stamped .stamp-meta small {
     color: var(--seal);
   }
+  /* ---- Papercraft Boot Loader ---- */
+  #paper-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: radial-gradient(circle at 50% 42%, var(--paper-cream) 0%, var(--paper) 64%, var(--paper-deep) 100%);
+    color: var(--ink);
+    transition: opacity 0.48s ease, visibility 0.48s ease;
+  }
+  #paper-loader.done {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .loader-seal {
+    width: 54px;
+    height: 54px;
+    border: 2px solid var(--seal);
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--seal);
+    background: rgba(184, 59, 44, 0.07);
+    box-shadow: 2px 3px 0 rgba(72, 46, 28, 0.14);
+    animation: sealPulse 1.6s ease-in-out infinite;
+  }
+  .loader-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+  }
+  .loader-sub {
+    font-size: 12px;
+    color: var(--ink-soft);
+    letter-spacing: 0.1em;
+  }
+  @keyframes sealPulse {
+    0%, 100% { transform: scale(1) rotate(-3deg); }
+    50% { transform: scale(1.06) rotate(-1deg); }
+  }
+  /* ---- Boot Failure Panel（启动失败时把原因显示出来，而不是一直卡加载页） ---- */
+  #paper-loader.boot-fail {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  #paper-loader.boot-fail .loader-seal {
+    animation: none;
+    border-color: var(--seal);
+    color: var(--seal);
+  }
+  .loader-alert {
+    max-width: min(560px, 84vw);
+    padding: 14px 18px;
+    border: 1.5px solid rgba(184, 59, 44, 0.45);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: 3px 4px 0 rgba(72, 46, 28, 0.12);
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: var(--ink);
+    text-align: left;
+  }
+  .loader-alert p { margin: 0 0 6px; }
+  .loader-alert p:last-child { margin-bottom: 0; }
+  .loader-alert code {
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(72, 46, 28, 0.08);
+  }
+  .loader-alert strong { color: var(--seal); }
 </style>
+<script>
+/* 纸艺园博苑 · 启动自检：任何启动失败都直接显示原因，避免永远停在“正在展开…” */
+(function () {
+  var booted = false;
+  function panel() { return document.getElementById('paper-loader'); }
+  function fail(title, lines) {
+    if (booted) return;
+    var el = panel();
+    if (!el) return;
+    el.classList.remove('done');
+    el.classList.add('boot-fail');
+    var sub = el.querySelector('.loader-sub');
+    if (sub) sub.textContent = title;
+    var box = el.querySelector('.loader-alert');
+    if (!box) { box = document.createElement('div'); box.className = 'loader-alert'; el.appendChild(box); }
+    box.innerHTML = lines.map(function (l) { return '<p>' + l + '</p>'; }).join('');
+  }
+  window.__papercraftBootFail = fail;
+  window.__papercraftBooted = function () { booted = true; };
+
+  window.addEventListener('error', function (e) {
+    var msg = (e && (e.message || (e.error && e.error.message))) || '未知脚本错误';
+    fail('启动失败 · ' + msg, ['按 <code>F12</code> 打开控制台可查看完整调用栈。']);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    fail('启动失败 · ' + ((r && r.message) || r || 'Promise 异常'), ['按 <code>F12</code> 打开控制台可查看完整调用栈。']);
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // 1) 直接双击打开 html 文件时，浏览器会禁止加载 ES Module
+    if (location.protocol === 'file:') {
+      fail('需要通过本地服务器打开', [
+        '<strong>不要直接双击 index.html</strong>（浏览器会拦截 ES Module，导致一直停在加载页）。',
+        '在项目目录执行 <code>npm start</code>（或 <code>python3 -m http.server 8080</code>），然后访问 <code>http://localhost:8080</code>。'
+      ]);
+      return;
+    }
+    // 2) WebGL 不可用（硬件加速关闭 / 显卡驱动异常 / 旧浏览器）
+    var ok = false;
+    try {
+      var cv = document.createElement('canvas');
+      ok = !!(cv.getContext('webgl2') || cv.getContext('webgl'));
+    } catch (err) { ok = false; }
+    if (!ok) {
+      fail('浏览器没有可用的 WebGL', [
+        '本作品需要 WebGL 才能渲染立体折纸场景。',
+        '· 打开 <code>chrome://gpu</code> 确认 WebGL 为 “Hardware accelerated”；',
+        '· Chrome 设置 → 系统 → 打开 <strong>使用图形加速</strong>，然后完全退出并重启浏览器；',
+        '· 或改用最新版 Chrome / Edge / Safari 打开。'
+      ]);
+      return;
+    }
+    // 3) 兜底：脚本异常静默失败时，15 秒后给出提示
+    window.setTimeout(function () {
+      if (!booted && !window.__papercraft) {
+        fail('加载超时', [
+          '场景在 15 秒内没有启动完成。',
+          '· 按 <code>F12</code> 看 Console 是否有红色报错；',
+          '· 确认访问的是 <code>http://localhost:8080</code>，而不是把文件拖进浏览器；',
+          '· 显卡驱动/硬件加速异常时渲染会极慢，可先刷新重试。'
+        ]);
+      }
+    }, 15000);
+  });
+})();
+</script>
 <script type="importmap">
 {
   "imports": {
@@ -613,6 +759,11 @@
 </script>
 </head>
 <body>
+<div id="paper-loader" aria-live="polite">
+  <div class="loader-seal">纸艺</div>
+  <div class="loader-title">纸艺园博苑</div>
+  <div class="loader-sub">正在展开六岛立体折纸画卷…</div>
+</div>
 <div id="paper-ui">
   <div class="title-bookmark">
     <div class="title-seal">纸艺</div>
@@ -653,7 +804,8 @@
         <div class="menu-group-title">声景与装扮</div>
         <div class="menu-col">
           <button class="paper-tab" id="btn-outfit" type="button"><span>造型 · 蓝毛衣游园</span><span class="k-tag">P</span></button>
-          <button class="paper-tab" id="btn-music" type="button"><span>琴音 · 关</span><span class="k-tag">S</span></button>
+          <button class="paper-tab" id="btn-music" type="button"><span>琴音 · 关</span><span class="k-tag">B</span></button>
+          <button class="paper-tab" id="btn-quality" type="button"><span>画质 · 标准</span><span class="k-tag">HD</span></button>
         </div>
       </div>
     </div>
