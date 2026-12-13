@@ -345,7 +345,7 @@ export function buildWeibaoHero(H) {
     }
     gg.fillStyle = ink('#e8c27a');                       // 金色伞顶
     D.ell(gg, 0, 0.50, 0.045, 0.045);
-  }, { w: 1.40, h: 0.56, name: 'umbrella-canopy' });
+  }, { w: 1.52, h: 0.64, name: 'umbrella-canopy' });
   card(canopy, 811, { y: 0.46, parent: umbrella, name: 'umbrella-canopy' });
 
   const handle = P2.drawnPiece((gg, ink) => {

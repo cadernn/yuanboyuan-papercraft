@@ -35,6 +35,7 @@ import {
   buildSunsetSwing, buildMangroveBoardwalk, buildScholarParade,
 } from './landmarks.js';
 import { createInkRing, createPaperSparks, createPaperUI } from './ui.js';
+import { batchStaticCards } from './batch.js';
 
 // ---- 1. Harness Setup (Eco GPU defaults + Hero 2.0 units proportional to 1:12.5 park) ----
 const H = createHarness({
@@ -52,7 +53,7 @@ const H = createHarness({
     fill: '#f2e0ca', fillIntensity: 0.8, fillDir: [0.45, 0.5, 1.0],
     sky: '#fff2df', ground: '#9e937d', skyIntensity: 0.42,
     leak: C.shadowLeak, shadowExtent: 42, distance: 120, mapSize: 1536,
-    softness: 0.26, maxPenumbra: 1.15, blockerSamples: 8, filterSamples: 10,
+    softness: 0.26, maxPenumbra: 1.15, blockerSamples: 6, filterSamples: 8,
   },
   lens: {
     haze: C.hazeDay, hazeStart: 32, hazeEnd: 96, hazeAmount: 0.22,
@@ -594,6 +595,8 @@ if (flags.TEST) {
       h._tiny = true;
       h.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     }
+    // 这些道具全部共用 3 份印花 × 少量几何：标记后由 batchStaticCards 合成 InstancedMesh（draw call 大减）
+    h.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.userData.batchable = true; o.userData.batchOwner = h.group; } });
     return h;
   };
 
@@ -1982,6 +1985,11 @@ if (flags.TEST) {
     }
   });
 
+  // 合批：走完全部道具后再做，之后每帧由 batch.js 同步实例矩阵（动画/阴影不变）
+  // 合批默认关闭：实测这个场景的视锥剔除很有效（2370 张道具卡片只有约 240 张在视野内），
+  // 换成覆盖全园的实例网格后三角形从 287k 涨到 3.28M，软件渲染下帧时间反而 4 倍变差。
+  // ?batch 可打开对比（draw call 1109 → 752），用 ?fps 看自己机器上到底是 draw call 还是填充率吃亏。
+  if (new URLSearchParams(location.search).has('batch')) batchStaticCards({ scene: H.scene, renderer: H.renderer });
   H.start();
   ui.updateQualityLabel?.(H.getQuality?.() || 'standard');
   applyAtmosphere();

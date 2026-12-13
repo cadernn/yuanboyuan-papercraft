@@ -426,7 +426,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
    * walking lens eases round it when it hides the hero (default: constructions yes; cards and crosses, the trees,
    * bushes and props, no). Returns the hinge handle.
    */
-  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null } = {}) {
+  function popup(pts, paint, { x = 0, z = 0, yaw = null, cross = false, second = null, angle = 90, sway = 0, scale = 1, node = null, height = 0, edge = 0.08, self = false, parent = null, order = null, solid = 0, level = false, wx = x, wz = z, base = 0, effects = null, holes = null, res = 1, materials = null, sight = null, shadow = true } = {}) {
     const box = pts ? P2.bbox(pts) : { h: height };
     // pieces the lens blurs (the far rows, the big near cards) print flat and coarse: the build is ~2x faster and nothing
     // visible changes; a roaming camera (?walk, ?roam) prints everything fully
@@ -436,6 +436,9 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     if (kind && !CROSS[kind]) throw new Error(`popup: cross must be true, 'full', 'half', 'half-front' or 'quarter' (got ${cross})`);
     if (yaw === null) yaw = node || parent ? 0 : autoYaw(x, z, kind, angle);
     const card = node || (kind ? crossCard(pts, { ...opts, ...CROSS[kind], angle, second: { ...(CROSS[kind].second || {}), ...(second || {}) } }) : makeCard(pts, { ...opts, holes }));
+    // shadow: false keeps a small prop out of the shadow pass (the biggest per-frame draw-call saving: flowers and
+    // tufts never read as a shadow anyway, and the pass redraws every caster each time the map refreshes)
+    if (!shadow) card.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     card.scale.setScalar(scale);
     const size = Math.min(1, (box.h * scale) / 12); // 0 = a tab, 1 = a page-sized flap: bigger cards rise slower
     // cards fold back (away from the camera), so a nearer card lies ON TOP of the flat stack: its fold line sits a hair
