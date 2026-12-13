@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { synthFeltPiano, makeHallIR } from 'papercraft/lib/paper-music.js';
-import { C, ISLANDS, SWAN_LAKE, JIANGNAN_POND, HANGZHOU_POND, AXIS_START, AXIS_END, BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER } from './palette.js';
+import { C, ISLANDS, SWAN_LAKE, JIANGNAN_POND, HANGZHOU_POND, AXIS_START, AXIS_END, BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER, ROUTES } from './palette.js';
 
 // ---- 1. Hand-Inked 3D Ground Click-Target Ring (paper-ui.md section 2) ----
 export function createInkRing(scene) {
@@ -310,13 +310,19 @@ export function createCoastalMusic() {
       playNote(81, 0.2, 0.13);
       playNote(84, 0.24, 0.27);
     },
+    /** A single felt-piano note on demand (踏琴键 / 鱼食 / 任何世界内互动): works even while the BGM is muted. */
+    playMidi(midiNote, vel = 0.28) {
+      ensureInit();
+      if (ctx.state === 'suspended') ctx.resume();
+      playNote(midiNote, vel, 0);
+    },
   };
 }
 
 // ---- 4. Fold-Out Cream Cardstock Guide Sheet (游园手账), Postcard Strip & 3D Overview Pins ----
 export function createPaperUI({
   onSelectLandmark, onCycleMood, onCycleSeason, onCycleWeather, onCycleOutfit, onCycleQuality, onToggleFly,
-  onToggleFold, onToggleOverview, onOverviewZoom, onOverviewReset,
+  onToggleFold, onToggleOverview, onOverviewZoom, onOverviewReset, onInteract, onRouteChange, takePostcard,
   getHeroPos, isCapture,
 }) {
   const root = document.getElementById('paper-ui');
@@ -335,6 +341,11 @@ export function createPaperUI({
       updateOverviewPins() {},
       updateCoords() {},
       hideHint() {},
+      setRouteActive() {},
+      getRouteActive: () => null,
+      getRouteNextStop: () => null,
+      isVisited: () => false,
+      showStampCard() {},
       isSheetOpen: () => false,
     };
   }
@@ -366,6 +377,8 @@ export function createPaperUI({
     weatherBtn:   document.getElementById('btn-weather'),
     outfitBtn:    document.getElementById('btn-outfit'),
     qualityBtn:   document.getElementById('btn-quality'),
+    photoBtn:     document.getElementById('btn-photo'),
+    routeTabs:    document.getElementById('route-tabs'),
     foldBtn:      document.getElementById('btn-fold'),
     musicBtn:     document.getElementById('btn-music'),
     sheetWrap:    document.getElementById('guide-sheet-wrap'),
@@ -432,6 +445,56 @@ export function createPaperUI({
     els.ovPins?.appendChild(btn);
     return { lm, el: btn };
   });
+
+  // ---- 精选路线：手账顶部标签 + 地图连线 + 3D 纸箭头指引 ----
+  let activeRouteId = null;
+  const activeRoute = () => ROUTES.find((r) => r.id === activeRouteId) || null;
+  const routeNextStop = () => {
+    const r = activeRoute();
+    if (!r) return null;
+    for (const id of r.stops) if (!visited.has(id)) return LANDMARKS.find((lm) => lm.id === id) || null;
+    return null;
+  };
+  function paintRoutePins() {
+    const r = activeRoute();
+    const stops = new Set(r ? r.stops : []);
+    const next = routeNextStop();
+    for (const p of pinEls) {
+      const el = p.el;
+      el.classList.toggle('route-stop', stops.has(p.lm.id));
+      el.classList.toggle('route-next', !!next && next.id === p.lm.id);
+      el.classList.toggle('stamped', visited.has(p.lm.id));
+    }
+  }
+  function renderRouteTabs() {
+    if (!els.routeTabs) return;
+    els.routeTabs.innerHTML = '';
+    const mk = (id, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `route-tab${activeRouteId === id ? ' on' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setRouteActive(activeRouteId === id ? null : id);
+      });
+      els.routeTabs.appendChild(b);
+    };
+    for (const r of ROUTES) mk(r.id, r.label);
+    if (activeRouteId) mk(null, '清除路线');
+  }
+  function setRouteActive(id) {
+    activeRouteId = ROUTES.some((r) => r.id === id) ? id : null;
+    renderRouteTabs();
+    paintRoutePins();
+    renderStampList();
+    if (sheetOpen) drawGuideMap();
+    onRouteChange?.(activeRoute());
+    const next = routeNextStop();
+    if (activeRouteId && !next) music.chime();
+  }
+  paintRoutePins();
+  renderRouteTabs();
 
   const _proj = new THREE.Vector3();
   let cachedCanvasRect = null, cachedCanvasEl = null;
@@ -568,6 +631,31 @@ export function createPaperUI({
       g.stroke();
     }
 
+    // 6b. 当前精选路线：朱红虚线串起打卡点，下一个未打卡点画成圆环
+    const rNow = activeRoute();
+    if (rNow) {
+      const pts = rNow.stops.map((id) => LANDMARKS.find((lm) => lm.id === id)).filter(Boolean);
+      g.save();
+      g.strokeStyle = 'rgba(184, 59, 44, 0.82)';
+      g.lineWidth = 2.4;
+      g.setLineDash([7, 6]);
+      g.beginPath();
+      pts.forEach((lm, i) => {
+        const [px, py] = mapProject(lm.x, lm.z, W, H);
+        if (i) g.lineTo(px, py); else g.moveTo(px, py);
+      });
+      g.stroke();
+      g.setLineDash([]);
+      const nx = routeNextStop();
+      if (nx) {
+        const [px, py] = mapProject(nx.x, nx.z, W, H);
+        g.strokeStyle = '#b83b2c';
+        g.lineWidth = 2.2;
+        g.beginPath(); g.arc(px, py, 15, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    }
+
     // 7. Atlas neatline frame + compass rose
     g.strokeStyle = 'rgba(78, 50, 32, 0.72)';
     g.lineWidth = 1.8;
@@ -670,6 +758,7 @@ export function createPaperUI({
   els.weatherBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleWeather?.(); });
   els.outfitBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleOutfit?.(); });
   els.qualityBtn?.addEventListener('click', (e) => { e.stopPropagation(); onCycleQuality?.(); });
+  els.photoBtn?.addEventListener('click', (e) => { e.stopPropagation(); setMenuOpen(false); takePostcard?.(); });
   els.foldBtn?.addEventListener('click', (e) => { e.stopPropagation(); onToggleFold?.(); });
   const toggleMusicUI = () => {
     const on = music.toggle();
@@ -714,6 +803,8 @@ export function createPaperUI({
     else if (e.code === 'KeyJ') { onCycleSeason?.(); }
     else if (e.code === 'KeyR') { onCycleWeather?.(); }
     else if (e.code === 'KeyP') { onCycleOutfit?.(); }
+    else if (e.code === 'KeyK') { takePostcard?.(); }
+    else if (e.code === 'KeyE') { onInteract?.(); }
     else if (e.code === 'KeyC') { copyCurrentCoord(); }
     else if (e.code === 'Space') { e.preventDefault(); onToggleFold?.(); }
     else if (overviewActive && (e.key === '=' || e.key === '+')) { onOverviewZoom?.(0.82); }
@@ -809,5 +900,10 @@ export function createPaperUI({
     },
     isSheetOpen: () => sheetOpen,
     refreshMap: () => { if (sheetOpen) drawGuideMap(); },
+    setRouteActive,
+    getRouteActive: () => activeRoute(),
+    getRouteNextStop: () => routeNextStop(),
+    isVisited: (id) => visited.has(id),
+    showStampCard: (lm) => showPostcard(lm, true),
   };
 }

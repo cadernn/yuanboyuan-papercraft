@@ -9,7 +9,7 @@ import { createHarness } from './harness.js';
 import {
   C, MODEL_SCALE as MS, AXIS_START, AXIS_END, AXIS_ROT, axisAt,
   PARK_MOODS, MOOD_ORDER, SEASON_ORDER, WEATHER_ORDER, ISLANDS, SWAN_LAKE, SWAN_COVE, JIANGNAN_POND, HANGZHOU_POND,
-  BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, HERO_START,
+  BRIDGES, MOON_JETTY, EAST_PIER, LANDMARKS, HERO_START, ROUTES,
   pointInPoly, inSwanLake, inJiangnanPond, inHangzhouPond, onWalkableIsland, onBridgeCorridor,
 } from './palette.js';
 import {
@@ -873,14 +873,28 @@ if (flags.TEST) {
   fishData.forEach((f, i) => { fishMesh.setColorAt(i, _fc.set(f.col)); });
   if (fishMesh.instanceColor) fishMesh.instanceColor.needsUpdate = true;
   H.scene.add(fishMesh);
-  H.onStep((t) => {
+  // 鱼食点：按 E 的撒食点，鱼群会被吸过去绕圈，ttl 结束后自然散开
+  const fishBait = { x: 0, z: 0, ttl: 0 };
+  H.onStep((t, dt) => {
+    if (fishBait.ttl > 0) fishBait.ttl = Math.max(0, fishBait.ttl - dt);
     for (let i = 0; i < fishData.length; i++) {
       const f = fishData[i];
       const a = f.ph + t * f.spd;
-      const x = f.cx + Math.cos(a) * f.rx;
-      const z = f.cz + Math.sin(a) * f.rz;
-      const dx = -Math.sin(a) * f.rx * f.spd;
-      const dz = Math.cos(a) * f.rz * f.spd;
+      let cx = f.cx, cz = f.cz, rx = f.rx, rz = f.rz;
+      if (fishBait.ttl > 0) {   // fish smell the food: the school drifts over and circles a tighter ring
+        const d = Math.hypot(f.cx - fishBait.x, f.cz - fishBait.z);
+        if (d < 8) {
+          const k = Math.min(1, (8 - d) / 8) * Math.min(1, fishBait.ttl / 1.5);
+          cx = f.cx + (fishBait.x - f.cx) * k;
+          cz = f.cz + (fishBait.z - f.cz) * k;
+          rx = f.rx * (1 - 0.45 * k);
+          rz = f.rz * (1 - 0.45 * k);
+        }
+      }
+      const x = cx + Math.cos(a) * rx;
+      const z = cz + Math.sin(a) * rz;
+      const dx = -Math.sin(a) * rx * f.spd;
+      const dz = Math.cos(a) * rz * f.spd;
       _fo.position.set(x, 0.06, z);
       _fo.rotation.set(0, Math.atan2(-dz, dx) + Math.sin(t * 7.5 + f.ph) * 0.14, 0);
       _fo.scale.setScalar(f.sz);
@@ -1047,6 +1061,52 @@ if (flags.TEST) {
     wakeMesh.instanceMatrix.needsUpdate = true;
     const attr = wakeGeo.getAttribute('aAlpha');
     if (attr) attr.needsUpdate = true;
+  });
+
+  // ---- 11d. 月夜海上孔明灯：14 盏暖黄纸灯从月光环海面缓缓升起（俯矇或靠近月光环时才点亮） ----
+  const skyLanternGeo = new THREE.PlaneGeometry(0.62, 0.78);
+  const skyLanternMat = new THREE.MeshBasicMaterial({
+    color: '#ffca6a', transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const SKY_LANTERN_N = 14;
+  const skyLanternData = Array.from({ length: SKY_LANTERN_N }, (_, i) => ({
+    ang: (i / SKY_LANTERN_N) * Math.PI * 2 + rnd() * 0.5,
+    rad: 3.5 + rnd() * 15.0,
+    y0: rnd() * 18.0,
+    spd: 0.42 + rnd() * 0.5,
+    ph: rnd() * Math.PI * 2,
+    sz: 0.8 + rnd() * 0.5,
+  }));
+  const skyLanternMesh = new THREE.InstancedMesh(skyLanternGeo, skyLanternMat, SKY_LANTERN_N);
+  skyLanternMesh.frustumCulled = false;
+  skyLanternMesh.castShadow = false;
+  skyLanternMesh.receiveShadow = false;
+  skyLanternMesh.visible = false;
+  H.scene.add(skyLanternMesh);
+  const _kv = new THREE.Object3D();
+  H.onStep((t) => {
+    const isNight = MOOD_ORDER[moodIdx].id === 'night';
+    const hp = window.__papercraft?.heroPos;
+    const nearRing = hp ? Math.hypot(hp.x - AXIS_END[0], hp.z - AXIS_END[1]) < 22 : false;
+    const on = isNight && (nearRing || ov.active);
+    skyLanternMesh.visible = on;
+    if (!on) return;
+    for (let i = 0; i < SKY_LANTERN_N; i++) {
+      const d = skyLanternData[i];
+      const rise = (d.y0 + t * d.spd) % 19;
+      const sway = Math.sin(t * 0.5 + d.ph) * 0.9;
+      _kv.position.set(
+        AXIS_END[0] + Math.cos(d.ang + t * 0.05) * (d.rad + sway),
+        0.7 + rise,
+        AXIS_END[1] + Math.sin(d.ang + t * 0.05) * (d.rad + sway) * 0.8 + 2.0,
+      );
+      _kv.rotation.set(0, -d.ang + Math.sin(t * 0.7 + d.ph) * 0.25, Math.sin(t * 0.9 + d.ph) * 0.08);
+      const fade = Math.min(1, rise / 1.6) * Math.min(1, (19 - rise) / 3.5);
+      _kv.scale.setScalar(d.sz * (0.55 + 0.45 * fade));
+      _kv.updateMatrix();
+      skyLanternMesh.setMatrixAt(i, _kv.matrix);
+    }
+    skyLanternMesh.instanceMatrix.needsUpdate = true;
   });
 
   // ---- 12. Living World: Seagulls, Animated Cats & Egrets, 4 Seasons & 4 Weathers! ----
@@ -1239,6 +1299,51 @@ if (flags.TEST) {
   // ---- 14. Proximity Pop-Up Awakening + Live Coordinate Tracker + Diegetic Interactions ----
   const inkRing = createInkRing(H.scene);
   const sparks = createPaperSparks(H.scene);
+
+  // 厦门园钢琴广场 (35.5, 66.5): walk across it and it plays a 7-key pentatonic run underfoot
+  const PIANO = { x: 35.5, z: 66.5, r: 4.2, keys: [60, 62, 64, 67, 69, 72, 74] };
+  let pianoKey = -1;
+  H.onStep(() => {
+    const hp = window.__papercraft?.heroPos;
+    if (!hp) return;
+    let k = -1;
+    const dx = hp.x - PIANO.x, dz = hp.z - PIANO.z;
+    if (Math.hypot(dx, dz) < PIANO.r && !H.isFlying?.() && !ov.active) {
+      const a = (Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2);   // 0..1 around the plaza = key 0..6
+      k = Math.min(PIANO.keys.length - 1, Math.max(0, Math.floor(a * PIANO.keys.length)));
+    }
+    if (k === pianoKey) return;
+    pianoKey = k;
+    if (k >= 0) {
+      window.__papercraftMusic?.playMidi(PIANO.keys[k], 0.32);
+      sparks.burst(hp.x, (hp.y ?? 0) + 0.4, hp.z, '#ffe082', 5);
+    }
+  });
+
+  // 天鹅湖 / 天鹅湖湾 / 江南荷塘 / 杭州三潭：按 E 撒鱼食，鱼群围过来绕圈 8 秒
+  const pondInfo = (p) => ({ x: p.cx, z: p.cz, r: Math.max(...p.poly.map(([x, z]) => Math.hypot(x - p.cx, z - p.cz))) });
+  const WATER_ZONES = [
+    { x: SWAN_COVE.cx, z: SWAN_COVE.cz, r: SWAN_COVE.r },
+    pondInfo(SWAN_LAKE), pondInfo(JIANGNAN_POND), pondInfo(HANGZHOU_POND),
+  ];
+  const feedFish = () => {
+    const hp = window.__papercraft?.heroPos;
+    if (!hp || ov.active) return false;
+    let best = null, bestD = 1e9;
+    for (const w of WATER_ZONES) {
+      const d = Math.max(0, Math.hypot(hp.x - w.x, hp.z - w.z) - w.r);
+      if (d < bestD) { bestD = d; best = w; }
+    }
+    if (!best || bestD > 7) return false;
+    const dx = best.x - hp.x, dz = best.z - hp.z, L = Math.hypot(dx, dz) || 1;
+    fishBait.x = hp.x + (dx / L) * (bestD + 1.4);   // just inside the water, in front of him
+    fishBait.z = hp.z + (dz / L) * (bestD + 1.4);
+    fishBait.ttl = 8;
+    sparks.burst(fishBait.x, 0.35, fishBait.z, '#ffd874', 7);
+    window.__papercraftMusic?.playMidi(79, 0.2);
+    toast('鱼食撒下 · 鱼群正在聚过来');
+    return true;
+  };
   let walkGoal = null;
   let allOpenMode = false; // Default: folded flat, waking up dynamically around 黄未宝 as he walks!
   let moodIdx = Math.max(0, MOOD_ORDER.findIndex((m) => m.id === flags.MOOD));
@@ -1448,6 +1553,111 @@ if (flags.TEST) {
     if (next) ui.updateQualityLabel(next);
   };
 
+  // ---- 折纸明信片拍照 (K) + 3D 路线纸箭头 ----
+  function toast(msg, ms = 2000) {
+    let el = document.getElementById('yby-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'yby-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = window.setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  function nearestLandmark() {
+    const hp = window.__papercraft?.heroPos;
+    let best = LANDMARKS[0], bestD = Infinity;
+    for (const lm of LANDMARKS) {
+      const d = Math.hypot(lm.visitX - (hp?.x ?? 0), lm.visitZ - (hp?.z ?? 0));
+      if (d < bestD) { bestD = d; best = lm; }
+    }
+    return best;
+  }
+
+  function takePostcard() {
+    const cvs = H.renderer.domElement;
+    try { window.__papercraft?.step(0, 60); } catch {}
+    const W = 1280, Ht = 860, fx = 60, fy = 54, fw = W - 120, fh = 604;
+    const out = document.createElement('canvas');
+    out.width = W; out.height = Ht;
+    const g = out.getContext('2d');
+    g.fillStyle = '#f3e7ce';
+    g.fillRect(0, 0, W, Ht);
+    g.fillStyle = 'rgba(120, 92, 60, 0.05)';                 // 卡纸纤维点
+    for (let i = 0; i < 2600; i++) g.fillRect(Math.random() * W, Math.random() * Ht, 1.6, 1.6);
+    // 3D 画面：居中 cover 裁切进明信片相框
+    const sw = cvs.width || 1, sh = cvs.height || 1;
+    const k = Math.max(fw / sw, fh / sh), cw = fw / k, ch = fh / k;
+    g.save();
+    g.beginPath(); g.rect(fx, fy, fw, fh); g.clip();
+    try { g.drawImage(cvs, (sw - cw) / 2, (sh - ch) / 2, cw, ch, fx, fy, fw, fh); } catch {}
+    g.restore();
+    g.strokeStyle = 'rgba(90, 58, 40, 0.5)'; g.lineWidth = 2;
+    g.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
+    const lm = nearestLandmark();
+    // 朱红印章
+    const sx = fx + 46, sy = Ht - 166;
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(-0.06);
+    g.fillStyle = 'rgba(184, 59, 44, 0.93)';
+    g.fillRect(-38, -38, 76, 76);
+    g.strokeStyle = 'rgba(255, 244, 226, 0.92)'; g.lineWidth = 2.5;
+    g.strokeRect(-31, -31, 62, 62);
+    g.fillStyle = '#fdf6e6';
+    g.font = '700 26px "Songti SC","Noto Serif SC",Georgia,serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(lm.stamp.slice(0, 2), 0, 2);
+    g.restore();
+    // 落款文字
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#3a2317';
+    g.font = '700 30px "Songti SC","Noto Serif SC",Georgia,serif';
+    g.fillText(lm.name, sx + 62, Ht - 130);
+    g.fillStyle = 'rgba(74, 48, 30, 0.82)';
+    g.font = '15px "Songti SC","Noto Serif SC",Georgia,serif';
+    g.fillText(`${lm.island} · ${lm.desc}`.slice(0, 44), sx + 62, Ht - 102);
+    const d0 = new Date();
+    const stampDate = `${d0.getFullYear()}.${String(d0.getMonth() + 1).padStart(2, '0')}.${String(d0.getDate()).padStart(2, '0')}`;
+    g.fillStyle = 'rgba(90, 58, 40, 0.78)';
+    g.font = '13px "Songti SC","Noto Serif SC",Georgia,serif';
+    g.textAlign = 'right';
+    g.fillText('纸艺园博苑 · 厦门杏林湾', W - fx, Ht - 100);
+    g.fillText(stampDate, W - fx, Ht - 78);
+    out.toBlob((blob) => {
+      if (!blob) { toast('明信片导出失败，请重试'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `纸艺园博苑-${lm.stamp}-${stampDate.replace(/\./g, '')}.png`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast(`明信片已导出 · ${lm.name}`);
+      try { window.__lastPostcard = out.toDataURL('image/png'); } catch {}
+      window.__papercraftMusic?.playMidi(76, 0.22);
+    }, 'image/png');
+  }
+
+  // 3D 纸箭头：指向当前路线下一个未打卡地标（未选路线时隐藏）
+  const routeArrow = (() => {
+    const shape = new THREE.Shape([
+      new THREE.Vector2(0, 0.52), new THREE.Vector2(0.36, 0.04), new THREE.Vector2(0.15, 0.04),
+      new THREE.Vector2(0.15, -0.44), new THREE.Vector2(-0.15, -0.44), new THREE.Vector2(-0.15, 0.04),
+      new THREE.Vector2(-0.36, 0.04),
+    ]);
+    const geo = new THREE.ShapeGeometry(shape);
+    const mat = new THREE.MeshBasicMaterial({ color: '#e2a437', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.setScalar(1.15);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    H.scene.add(mesh);
+    return mesh;
+  })();
+
   const ui = createPaperUI({
     isCapture: new URLSearchParams(location.search).has('capture'),
     getHeroPos: () => window.__papercraft?.heroPos,
@@ -1456,6 +1666,9 @@ if (flags.TEST) {
     onCycleWeather: () => { weatherIdx = (weatherIdx + 1) % WEATHER_ORDER.length; applyAtmosphere(); },
     onCycleOutfit: cycleHeroOutfit,
     onCycleQuality: cycleQuality,
+    onInteract: feedFish,
+    onRouteChange: () => {},
+    takePostcard,
     onToggleFly: toggleFlight,
     onToggleFold: toggleAllOpenMode,
     onToggleOverview: (force) => {
@@ -1486,6 +1699,17 @@ if (flags.TEST) {
       }
     },
   });
+
+  // 路线纸箭头每帧跟随黄未宝，指向当前路线下一个未打卡地标
+  H.onStep((t) => {
+    const target = ui.getRouteNextStop?.();
+    const hp = window.__papercraft?.heroPos;
+    if (!target || !hp) { routeArrow.visible = false; return; }
+    const dx = target.visitX - hp.x, dz = target.visitZ - hp.z;
+    routeArrow.visible = true;
+    routeArrow.position.set(hp.x, (hp.y ?? 0) + 3.6 + Math.sin(t * 2.2) * 0.12, hp.z);
+    routeArrow.rotation.z = Math.atan2(-dx, -dz);
+  });
   ui.updateMoodLabel(MOOD_ORDER[moodIdx].id);
   ui.updateSeasonLabel(SEASON_ORDER[seasonIdx].id);
   ui.updateWeatherLabel(WEATHER_ORDER[weatherIdx].id);
@@ -1493,6 +1717,7 @@ if (flags.TEST) {
   ui.updateFlyLabel(false);
   ui.updateFoldLabel(false);
 
+  let celebratedRoute = null;
   function triggerLandmark(lm, forceShow = false) {
     const lantern = lanternMap.get(lm.id);
     const wasLit = lantern?.lit;
@@ -1502,6 +1727,14 @@ if (flags.TEST) {
       sparks.burst(lm.postX, 1.8, lm.postZ, '#ffd468', 11);
     }
     if (!wasLit || forceShow) ui.markVisited(lm);
+    // 整条路线打卡完毕：纸艺礼花 + 提示（每条路线只庆祝一次）
+    const rNow = ui.getRouteActive?.();
+    if (rNow && !ui.getRouteNextStop?.() && celebratedRoute !== rNow.id) {
+      celebratedRoute = rNow.id;
+      sparks.burst(lm.postX, 2.2, lm.postZ, '#f5c33b', 20);
+      toast(`路线完成 · ${rNow.label}`);
+      window.__papercraftMusic?.playMidi(84, 0.26);
+    }
   }
 
   const raycaster = new THREE.Raycaster();
@@ -1647,6 +1880,10 @@ if (flags.TEST) {
         lantern.setGlow(1.28 + 0.14 * Math.sin(t * 2.1 + (lantern._breathe ?? 0)));   // settled: a slow warm breath
       }
     }
+
+    // ---- 雨天油纸伞: 雨 / 暴雨 / 冰雹时撑伞，起飞即收 ----
+    const wNow = WEATHER_ORDER[weatherIdx]?.id;
+    heroNode.userData.setRainGear?.((wNow === 'rain' || wNow === 'storm' || wNow === 'hail') && !H.isFlying?.());
 
     // ---- Warm practical lights breathe at dusk & night (lamps of every landmark) ----
     const lampMood = PARK_MOODS[MOOD_ORDER[moodIdx].id] || {};

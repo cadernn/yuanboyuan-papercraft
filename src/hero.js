@@ -328,6 +328,37 @@ export function buildWeibaoHero(H) {
   setOutfit(0);
   g.scale.setScalar(0.68);
 
+  // ---- 雨天油纸伞: one printed 朱红 paper fan + a bamboo handle, carried in his hand (hidden unless it rains) ----
+  const umbrella = new H.THREE.Group();
+  umbrella.position.set(0.30, 1.06, 0.20);
+  umbrella.rotation.set(0.05, 0.22, -0.16);
+  umbrella.visible = false;
+  body.add(umbrella);
+
+  const canopy = P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink('#c8402f');                       // 朱红油纸
+    D.poly(gg, [[-0.68, 0.10], [-0.40, 0.36], [0, 0.50], [0.40, 0.36], [0.68, 0.10],
+      [0.45, 0.18], [0.22, 0.06], [0, 0.14], [-0.22, 0.06], [-0.45, 0.18]]);
+    gg.strokeStyle = ink('#8e2a1e'); gg.lineWidth = 2;   // 伞骨
+    for (const x of [-0.45, -0.22, 0, 0.22, 0.45]) {
+      gg.beginPath(); gg.moveTo(x * 0.9, 0.16 + Math.abs(x) * 0.1); gg.lineTo(x * 0.28, 0.46); gg.stroke();
+    }
+    gg.fillStyle = ink('#e8c27a');                       // 金色伞顶
+    D.ell(gg, 0, 0.50, 0.045, 0.045);
+  }, { w: 1.40, h: 0.56, name: 'umbrella-canopy' });
+  card(canopy, 811, { y: 0.46, parent: umbrella, name: 'umbrella-canopy' });
+
+  const handle = P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink('#8a6a3a');                       // 竹柄
+    D.rect(gg, -0.026, 0, 0.052, 0.92);
+    gg.fillStyle = ink('#6a4e2a');
+    D.rect(gg, -0.05, 0.80, 0.10, 0.09, 0.02);           // 柄头
+  }, { w: 0.14, h: 0.98, name: 'umbrella-handle' });
+  card(handle, 812, { y: -0.42, parent: umbrella, name: 'umbrella-handle' });
+
+  g.userData.setRainGear = (on) => { umbrella.visible = !!on; };
+  g.userData.isRainGear = () => umbrella.visible;
+
   let flyAmt = 0;
   g.userData.setOutfit = setOutfit;
   g.userData.getOutfit = () => HERO_OUTFITS[activeIdx];

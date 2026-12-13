@@ -523,3 +523,10 @@ export const LANDMARKS = [
 
 // Hero starts right ON the straight ceremonial axis between 南门牌楼 & 音乐喷泉广场!
 export const HERO_START = axisAt(0.06); // [25.56, 76.01]
+
+// ---- 精选游园路线（手账顶部标签 + 3D 纸箭头指引共用；stops 为 LANDMARKS 的 id）----
+export const ROUTES = [
+  { id: 'axis', label: '中轴朝圣线', stops: ['south-gate', 'fountain', 'xinglin', 'academy', 'moonring'] },
+  { id: 'jiangnan', label: '江南古韵线', stops: ['main-hall', 'jiangnan', 'hangzhou-pools', 'suzhou-garden', 'nanjing-garden'] },
+  { id: 'coast', label: '海湾花海线', stops: ['ocean-flowers', 'ocean-lighthouse', 'ocean-beach', 'sunset-swing', 'mangrove-walk'] },
+];
